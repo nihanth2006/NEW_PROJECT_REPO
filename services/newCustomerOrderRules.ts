@@ -246,6 +246,7 @@ export function normalizeOrderStatus(raw: unknown): CanonicalOrderStatus {
     case 'NEW':
     case 'PENDING':
     case 'PLACED':
+    case 'ORDER_PLACED':
       return 'NEW_ORDER';
     case 'CONFIRMED':
     case 'SUCCESS':

@@ -44,7 +44,7 @@ test('supplier required documents depend on supplier type', () => {
     'business_registration',
     'pan_card',
   ]);
-  assert.deepEqual(missingSupplierDocTypes('Individual Farmer', [{ docType: 'pan_card' }]), ['bank_proof']);
+  assert.deepEqual(missingSupplierDocTypes('Individual Farmer', [{ docType: 'pan_card', verificationStatus: 'Pending' }]), ['bank_proof']);
 });
 
 const base = { isAuthenticated: true, isAdmin: false, supplierStatus: undefined, manufacturerStatus: undefined };
