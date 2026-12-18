@@ -83,6 +83,7 @@ export default function ManufacturerLayout() {
       <Stack.Screen name="settings" />
       <Stack.Screen name="tools/cost-simulator" />
       <Stack.Screen name="tools/notebook-digitization" />
+      <Stack.Screen name="newSalesVerification" />
       <Stack.Screen name="demand-forecasting" />
       <Stack.Screen name="taste-complaint-classification" />
     </Stack>

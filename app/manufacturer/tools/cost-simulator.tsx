@@ -31,6 +31,8 @@ import {
 import { useAppStore } from '@/store/useAppStore';
 import { formatINR, formatWeight } from '@/utils/format';
 import { useTranslation } from '@/lib/i18n';
+import { supabase } from '@/lib/supabase';
+import { newMfgBackend } from '@/services/newMfgBackendService';
 
 interface CostItem {
   id: string;
@@ -89,13 +91,8 @@ export default function CostSimulatorScreen() {
   const [manufacturingLocation, setManufacturingLocation] = useState('Jeedimetla Plant, Hyderabad, Telangana');
 
   // Module 2: Raw Material Cost Table State
-  const [ingredients, setIngredients] = useState<CostItem[]>([
-    { id: 'ing-1', name: 'Raw Totapuri Mango', quantity: 50, unit: 'kg', costPerUnit: 42, supplier: 'RYTHU SEVA (FPO)' },
-    { id: 'ing-2', name: 'Cold-pressed Sesame Oil', quantity: 15, unit: 'litres', costPerUnit: 180, supplier: 'GreenHarvest FPO' },
-    { id: 'ing-3', name: 'Guntur Red Chilli Powder', quantity: 8, unit: 'kg', costPerUnit: 210, supplier: 'Panchayathi FPO' },
-    { id: 'ing-4', name: 'Pure Rock Salt', quantity: 7, unit: 'kg', costPerUnit: 25, supplier: 'Coastal Salts Ltd.' },
-    { id: 'ing-5', name: 'Fenugreek & Mustard Seeds', quantity: 3, unit: 'kg', costPerUnit: 95, supplier: 'Krishi Producer Co.' },
-  ]);
+  // No invented material prices: raw-material costs come from real consumed lots (see "Cost a real batch") or manual entry.
+  const [ingredients, setIngredients] = useState<CostItem[]>([]);
 
   // New Ingredient Form State
   const [newIngName, setNewIngName] = useState('');
@@ -106,18 +103,7 @@ export default function CostSimulatorScreen() {
   const [showAddIngredientModal, setShowAddIngredientModal] = useState(false);
 
   // Module 3: Additional Manufacturing Expenses State
-  const [expenses, setExpenses] = useState<ExpenseItem[]>([
-    { id: 'exp-1', name: 'Floor & Kitchen Labour Charges', amount: 2800 },
-    { id: 'exp-2', name: 'Glass Jars (500g)', amount: 3200 },
-    { id: 'exp-3', name: 'Metal Caps & Tamper Seals', amount: 800 },
-    { id: 'exp-4', name: 'Water-resistant Labels & Printing', amount: 650 },
-    { id: 'exp-5', name: 'Electricity & Steam Curing', amount: 950 },
-    { id: 'exp-6', name: 'Water & Plant Utilities', amount: 400 },
-    { id: 'exp-7', name: 'Inbound & Outbound Logistics', amount: 1600 },
-    { id: 'exp-8', name: 'Cold-room Storage Allocation', amount: 700 },
-    { id: 'exp-9', name: 'Machinery Curing & Maintenance', amount: 500 },
-    { id: 'exp-10', name: 'Plant Overhead & QA Testing', amount: 1200 },
-  ]);
+  const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
 
   const [newExpName, setNewExpName] = useState('');
   const [newExpAmount, setNewExpAmount] = useState('');
@@ -131,6 +117,40 @@ export default function CostSimulatorScreen() {
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [approvalNotes, setApprovalNotes] = useState('');
   const [submittingBatch, setSubmittingBatch] = useState(false);
+
+  // Real batch costing (new_cost_calculate): uses ONLY prices recorded on the lots the batch actually consumed.
+  const [costBatches, setCostBatches] = useState<any[]>([]);
+  const [costBatchId, setCostBatchId] = useState<string>('');
+  const [costResult, setCostResult] = useState<any>(null);
+  const [costBusy, setCostBusy] = useState(false);
+  React.useEffect(() => {
+    if (!supabase) return;
+    supabase
+      .from('new_production_batches')
+      .select('id, batch_code, product_name, produced_kg')
+      .not('produced_kg', 'is', null)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => setCostBatches(data ?? []));
+  }, []);
+  const runBatchCost = async (save: boolean) => {
+    if (!costBatchId) return showToast('Select a produced batch first.');
+    setCostBusy(true);
+    try {
+      const sp = recommendedSellingPricePerKg > 0 && ingredients.length + expenses.length > 0 ? recommendedSellingPricePerKg : null;
+      const res = await newMfgBackend.costCalculate(
+        costBatchId,
+        expenses.map((e) => ({ label: e.name, amount: e.amount })),
+        sp,
+        save
+      );
+      setCostResult(res);
+      if (save) showToast('Cost statement saved.');
+    } catch (e: any) {
+      showToast(e?.message || 'Could not calculate batch cost.');
+    } finally {
+      setCostBusy(false);
+    }
+  };
 
   // Calculations
   const targetKg = Math.max(0, Number(targetQuantityKgStr) || 0);
@@ -240,6 +260,13 @@ export default function CostSimulatorScreen() {
 
   // Handle Batch Approval & Generation (Module 7 & 8)
   const handleConfirmAndGenerateBatch = async () => {
+    // Batches are created only by the real production flow (recipe check + FIFO raw-material consumption).
+    // The simulator never creates batches or changes prices on its own.
+    const SIMULATOR_BATCH_CREATION_ENABLED = false as boolean;
+    if (!SIMULATOR_BATCH_CREATION_ENABLED) {
+      showToast('Batches are started from Recipe Verification so raw material is consumed from stock. Use "Cost a real batch" to save a cost statement.');
+      return;
+    }
     if (submitLockRef.current) return;
 
     const verifiedBy =
@@ -383,6 +410,41 @@ export default function CostSimulatorScreen() {
       >
         <TopBar title={t('manufacturer.screens.costSimulator')} showBack avatarText="SL" />
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <SectionTitle title="Cost a real batch" />
+          <View style={{ gap: 8, marginBottom: 12 }}>
+            {costBatches.length === 0 ? (
+              <Text style={{ color: Burgundy.creamMuted, fontSize: 12 }}>No produced batches yet. Record production output first.</Text>
+            ) : (
+              costBatches.map((b) => (
+                <Pressable key={b.id} onPress={() => setCostBatchId(b.id)}>
+                  <Text style={{ color: costBatchId === b.id ? '#D4AF37' : Burgundy.cream, fontSize: 13 }}>
+                    {costBatchId === b.id ? '● ' : '○ '}{b.batch_code} · {b.product_name} · {Number(b.produced_kg)} kg
+                  </Text>
+                </Pressable>
+              ))
+            )}
+            <Text style={{ color: Burgundy.creamMuted, fontSize: 11 }}>
+              Expenses below are added to the material cost taken from the lots this batch consumed. Selling price per kg uses the margin you pick.
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}><Button title={costBusy ? 'Calculating…' : 'Calculate'} compact disabled={costBusy} onPress={() => runBatchCost(false)} /></View>
+              <View style={{ flex: 1 }}><Button title="Save statement" compact variant="secondary" disabled={costBusy || !costResult?.materialCostComplete} onPress={() => runBatchCost(true)} /></View>
+            </View>
+            {costResult && (
+              <View style={{ gap: 2 }}>
+                {costResult.warning ? <Text style={{ color: '#F59E0B', fontSize: 12 }}>{costResult.warning}</Text> : null}
+                <Text style={{ color: Burgundy.cream, fontSize: 12 }}>
+                  Material {costResult.materialCost != null ? formatINR(Number(costResult.materialCost)) : 'n/a'} · Expenses {formatINR(Number(costResult.expenseTotal))}
+                </Text>
+                {costResult.cogsTotal != null && (
+                  <Text style={{ color: Burgundy.cream, fontSize: 12 }}>
+                    COGS {formatINR(Number(costResult.cogsTotal))} ({formatINR(Number(costResult.cogsPerKg))}/kg)
+                    {costResult.grossMarginPct != null ? ` · Gross margin ${Number(costResult.grossMarginPct).toFixed(2)}%` : ''}
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
           
           {/* HERO SUMMARY */}
           <View style={styles.heroCard}>
