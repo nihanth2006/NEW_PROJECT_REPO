@@ -406,6 +406,88 @@ export async function createSignedManufacturerDocUrl(
   return { url: data.signedUrl };
 }
 
+/**
+ * Supplier verification documents (private `supplier-documents` bucket).
+ * Path: <auth.uid()>/<doc_type>/<timestamp>-<file>. Storage RLS only accepts the
+ * signed-in supplier's own folder while the application is editable.
+ */
+export async function uploadSupplierDocument(params: {
+  docType: string;
+  file: Blob;
+  fileName: string;
+  mimeType: string;
+}): Promise<{
+  data: {
+    bucket: 'supplier-documents';
+    path: string;
+    fileName: string;
+    mimeType: string;
+    sizeBytes: number;
+    sizeLabel: string;
+  } | null;
+  error?: string;
+}> {
+  if (!isSupabaseConfigured() || !supabase) {
+    return { data: null, error: 'Supabase is not configured' };
+  }
+
+  const validationErr = validateManufacturerFile({
+    name: params.fileName,
+    mimeType: params.mimeType,
+    size: params.file.size,
+  });
+  if (validationErr) {
+    return { data: null, error: validationErr };
+  }
+
+  const { data: userRes } = await supabase.auth.getUser();
+  const ownerId = userRes.user?.id;
+  if (!ownerId) {
+    return { data: null, error: 'Authenticated session required to upload verification documents' };
+  }
+
+  const safeDocType = sanitizeFileName(params.docType).replace(/\./g, '_');
+  const safeName = sanitizeFileName(params.fileName);
+  const path = `${ownerId}/${safeDocType}/${Date.now()}-${safeName}`;
+
+  const { error: uploadErr } = await supabase.storage
+    .from('supplier-documents')
+    .upload(path, params.file, {
+      contentType: params.mimeType || 'application/octet-stream',
+      upsert: false,
+    });
+  if (uploadErr) {
+    return { data: null, error: uploadErr.message };
+  }
+
+  return {
+    data: {
+      bucket: 'supplier-documents',
+      path,
+      fileName: params.fileName,
+      mimeType: params.mimeType || 'application/octet-stream',
+      sizeBytes: params.file.size,
+      sizeLabel: formatSizeLabel(params.file.size),
+    },
+  };
+}
+
+export async function createSignedSupplierDocUrl(
+  path: string,
+  expiresInSeconds = 60 * 15
+): Promise<{ url: string | null; error?: string }> {
+  if (!isSupabaseConfigured() || !supabase) {
+    return { url: null, error: 'Supabase is not configured' };
+  }
+  const { data, error } = await supabase.storage
+    .from('supplier-documents')
+    .createSignedUrl(path, expiresInSeconds);
+  if (error || !data?.signedUrl) {
+    return { url: null, error: error?.message ?? 'Unable to create document preview URL' };
+  }
+  return { url: data.signedUrl };
+}
+
 export async function uploadFpoMarketplaceMedia(params: {
   folder: 'product-photos' | 'quality-certificates';
   file: Blob;

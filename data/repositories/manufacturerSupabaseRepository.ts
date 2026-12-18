@@ -18,6 +18,10 @@ import {
 } from '@/types';
 import { parseProductTasteAttributeValues } from '@/services/tasteMatcher';
 import { invokeSupabaseEdgeFunction } from '@/services/newSupabaseEdgeClient';
+import {
+  dbStatusesForAdminFilter,
+  toUiManufacturerStatus,
+} from '@/services/newVerificationStatusRules';
 
 type ManufacturerAdminAction =
   | 'start_review'
@@ -65,7 +69,7 @@ function mapProfileRow(r: any): ManufacturerProfile {
     hygieneCertifications: r.hygiene_certifications ?? '',
 
     currentStep: Number(r.current_step ?? 1),
-    status: (r.status as ManufacturerApplicationStatus) ?? 'Draft',
+    status: toUiManufacturerStatus(r.status),
     rejectionReason: r.rejection_reason ?? '',
     requestedDocsNote: r.requested_docs_note ?? '',
     adminNotes: r.admin_notes ?? '',
@@ -129,6 +133,7 @@ function mapAuditRow(r: any): ManufacturerAuditLog {
     manufacturerId: r.manufacturer_id,
     actorUserId: r.actor_user_id ?? undefined,
     actorRole: r.actor_role === 'admin' ? 'admin' : 'manufacturer',
+    actorName: r.actor_name ?? '',
     action: r.action,
     fromStatus: r.from_status ?? undefined,
     toStatus: r.to_status ?? undefined,
@@ -193,17 +198,33 @@ export const manufacturerSupabaseRepository = {
     return isSupabaseConfigured();
   },
 
-  async checkEmailVerification(): Promise<{ verified: boolean; email?: string }> {
-    const user = await getCurrentUser();
-    if (!user) return { verified: false };
-    const verified = Boolean(user.email_confirmed_at);
-    if (verified && supabase) {
-      await supabase
-        .from('manufacturer_profiles')
-        .update({ email_verified: true })
-        .eq('id', user.id);
+  /**
+   * Confirms the business email with Supabase Auth. When the verification link was
+   * opened elsewhere (no local session yet), the wizard's credentials are used to sign
+   * in — Supabase only allows that once the email is confirmed. `email_verified` on the
+   * application is maintained server-side from auth.users, never trusted from the client.
+   */
+  async checkEmailVerification(credentials?: {
+    email: string;
+    password: string;
+  }): Promise<{ verified: boolean; email?: string; error?: string }> {
+    if (!supabase) return { verified: false, error: 'Supabase is not configured' };
+    let user = await getCurrentUser();
+    if (!user && credentials?.email && credentials.password) {
+      const { data, error } = await supabase.auth.signInWithPassword({
+        email: credentials.email.trim(),
+        password: credentials.password,
+      });
+      if (error) {
+        return {
+          verified: false,
+          error: /confirm/i.test(error.message) ? undefined : error.message,
+        };
+      }
+      user = data.user ?? null;
     }
-    return { verified, email: user.email ?? undefined };
+    if (!user) return { verified: false };
+    return { verified: Boolean(user.email_confirmed_at), email: user.email ?? undefined };
   },
 
   async resendVerificationEmail(email: string): Promise<{ ok: boolean; error?: string }> {
@@ -285,6 +306,7 @@ export const manufacturerSupabaseRepository = {
         .from('manufacturer_documents')
         .select('*')
         .eq('manufacturer_id', user.id)
+        .is('superseded_at', null)
         .order('uploaded_at', { ascending: false }),
       supabase
         .from('manufacturer_audit_logs')
@@ -362,9 +384,8 @@ export const manufacturerSupabaseRepository = {
     if (patch.hygieneCertifications !== undefined)
       dbPayload.hygiene_certifications = patch.hygieneCertifications.trim();
     if (patch.currentStep !== undefined) dbPayload.current_step = patch.currentStep;
-    if (patch.status === 'Draft' || patch.status === 'Pending') {
-      dbPayload.status = patch.status;
-    }
+    // status / email_verified / review fields are server-owned (guard trigger + RPCs).
+    delete dbPayload.email_verified;
 
     const { data, error } = await supabase
       .from('manufacturer_profiles')
@@ -375,10 +396,9 @@ export const manufacturerSupabaseRepository = {
     if (error || !data) {
       return { profile: null, error: error?.message ?? 'Unable to save manufacturer draft' };
     }
-    try {
-      await supabase.rpc('register_manufacturer_role');
-    } catch {
-      // Optional RPC if unified_auth_migration.sql has not been applied yet
+    const roleRes = await supabase.rpc('register_manufacturer_role');
+    if (roleRes.error) {
+      return { profile: mapProfileRow(data), error: roleRes.error.message };
     }
     return { profile: mapProfileRow(data) };
   },
@@ -428,14 +448,8 @@ export const manufacturerSupabaseRepository = {
     const user = await getCurrentUser();
     if (!user) return { document: null, error: 'Authenticated session required' };
 
-    if (doc.docType !== 'product_image') {
-      await supabase
-        .from('manufacturer_documents')
-        .delete()
-        .eq('manufacturer_id', user.id)
-        .eq('doc_type', doc.docType);
-    }
-
+    // A new upload supersedes the previous file of the same type on the server
+    // (history is preserved; documents are never deleted by clients).
     const { data, error } = await supabase
       .from('manufacturer_documents')
       .insert({
@@ -446,7 +460,6 @@ export const manufacturerSupabaseRepository = {
         file_size_bytes: doc.fileSizeBytes,
         storage_bucket: doc.storageBucket,
         storage_path: doc.storagePath,
-        verification_status: 'Uploaded',
       })
       .select('*')
       .single();
@@ -465,42 +478,12 @@ export const manufacturerSupabaseRepository = {
     const user = await getCurrentUser();
     if (!user) return { profile: null, error: 'Authenticated session required' };
 
-    const { data: existing } = await supabase
-      .from('manufacturer_profiles')
-      .select('status')
-      .eq('id', user.id)
-      .maybeSingle();
-
-    const prevStatus = existing?.status ?? 'Draft';
-
-    const { data, error } = await supabase
-      .from('manufacturer_profiles')
-      .update({
-        status: 'Pending',
-        current_step: 4,
-        submitted_at: new Date().toISOString(),
-      })
-      .eq('id', user.id)
-      .select('*')
-      .single();
-
+    const { data, error } = await supabase.rpc('submit_manufacturer_application', {
+      p_note: note ?? '',
+    });
     if (error || !data) {
       return { profile: null, error: error?.message ?? 'Unable to submit application' };
     }
-
-    await supabase.from('manufacturer_audit_logs').insert({
-      manufacturer_id: user.id,
-      actor_user_id: user.id,
-      actor_role: 'manufacturer',
-      action:
-        prevStatus === 'Rejected'
-          ? 'Resubmitted application after corrections'
-          : 'Submitted manufacturer application for verification',
-      from_status: prevStatus,
-      to_status: 'Pending',
-      note: note ?? '',
-    });
-
     return { profile: mapProfileRow(data) };
   },
 
@@ -646,8 +629,9 @@ export const manufacturerSupabaseRepository = {
       .order('submitted_at', { ascending: false, nullsFirst: false })
       .order('created_at', { ascending: false });
 
-    if (statusFilter && statusFilter !== 'All') {
-      query = query.eq('status', statusFilter);
+    const dbStatuses = dbStatusesForAdminFilter(statusFilter);
+    if (dbStatuses) {
+      query = query.in('status', dbStatuses);
     }
 
     const { data, error } = await query;
@@ -671,6 +655,7 @@ export const manufacturerSupabaseRepository = {
         .from('manufacturer_documents')
         .select('*')
         .eq('manufacturer_id', manufacturerId)
+        .is('superseded_at', null)
         .order('uploaded_at', { ascending: false }),
       supabase
         .from('manufacturer_audit_logs')
@@ -709,33 +694,6 @@ export const manufacturerSupabaseRepository = {
     adminNotes?: string;
   }): Promise<{ profile: ManufacturerProfile | null; error?: string; warning?: string }> {
     if (!supabase) return { profile: null, error: 'Supabase is not configured' };
-    const adminUser = await getCurrentUser();
-    if (!adminUser) return { profile: null, error: 'Admin sign in required' };
-
-    const { data: currentRow, error: readErr } = await supabase
-      .from('manufacturer_profiles')
-      .select('status')
-      .eq('id', params.manufacturerId)
-      .maybeSingle();
-
-    if (readErr || !currentRow) {
-      return { profile: null, error: readErr?.message ?? 'Manufacturer profile not found' };
-    }
-    const currentStatus = currentRow.status as ManufacturerApplicationStatus;
-    const allowedActions: Record<ManufacturerApplicationStatus, ManufacturerAdminAction[]> = {
-      Draft: [],
-      Pending: ['start_review', 'approve', 'reject', 'request_docs'],
-      'Under Review': ['approve', 'reject', 'request_docs'],
-      Approved: ['suspend'],
-      Rejected: [],
-      Suspended: ['reactivate'],
-    };
-    if (!allowedActions[currentStatus]?.includes(params.action)) {
-      return {
-        profile: null,
-        error: `Cannot ${params.action.replace('_', ' ')} a manufacturer with status ${currentStatus}.`,
-      };
-    }
     if (
       ['reject', 'request_docs', 'suspend'].includes(params.action) &&
       !params.note?.trim()
@@ -743,125 +701,18 @@ export const manufacturerSupabaseRepository = {
       return { profile: null, error: 'A clear reason is required for this action.' };
     }
 
-    const nowIso = new Date().toISOString();
-    const patch: Record<string, any> = {
-      reviewed_at: nowIso,
-      reviewed_by: adminUser.id,
-    };
-    if (params.adminNotes !== undefined) {
-      patch.admin_notes = params.adminNotes.trim();
-    }
-
-    let nextStatus: ManufacturerApplicationStatus = 'Under Review';
-    let auditAction = 'Updated review status';
-
-    switch (params.action) {
-      case 'start_review':
-        nextStatus = 'Under Review';
-        auditAction = 'Marked application Under Review';
-        break;
-      case 'approve':
-        nextStatus = 'Approved';
-        patch.approved_at = nowIso;
-        patch.rejection_reason = '';
-        patch.requested_docs_note = '';
-        auditAction = 'Approved manufacturer application';
-        break;
-      case 'reject':
-        nextStatus = 'Rejected';
-        patch.rejection_reason = params.note?.trim() || 'Application rejected after review';
-        auditAction = 'Rejected manufacturer application';
-        break;
-      case 'request_docs':
-        nextStatus = 'Under Review';
-        patch.requested_docs_note = params.note?.trim() || 'Please upload clear verification documents';
-        auditAction = 'Requested additional verification documents';
-        break;
-      case 'suspend':
-        nextStatus = 'Suspended';
-        patch.suspended_at = nowIso;
-        patch.rejection_reason = params.note?.trim() || 'Suspended by administrator';
-        auditAction = 'Suspended manufacturer account';
-        break;
-      case 'reactivate':
-        nextStatus = 'Approved';
-        patch.approved_at = nowIso;
-        patch.suspended_at = null;
-        patch.rejection_reason = '';
-        auditAction = 'Reactivated manufacturer account';
-        break;
-    }
-
-    patch.status = nextStatus;
-
-    const { data, error } = await supabase
-      .from('manufacturer_profiles')
-      .update(patch)
-      .eq('id', params.manufacturerId)
-      .eq('status', currentStatus)
-      .select('*')
-      .maybeSingle();
-
+    // Authorization, allowed transitions, audit trail (with admin identity) and the
+    // applicant notification are all enforced atomically inside this RPC.
+    const { data, error } = await supabase.rpc('admin_review_manufacturer_application', {
+      p_manufacturer_id: params.manufacturerId,
+      p_action: params.action,
+      p_note: params.note?.trim() ?? '',
+      p_admin_notes: params.adminNotes !== undefined ? params.adminNotes.trim() : null,
+    });
     if (error || !data) {
-      return {
-        profile: null,
-        error: error?.message ?? 'Manufacturer status changed; refresh and review the current status.',
-      };
+      return { profile: null, error: error?.message ?? 'Unable to update application status.' };
     }
-
-    const warnings: string[] = [];
-    const { error: auditError } = await supabase.from('manufacturer_audit_logs').insert({
-      manufacturer_id: params.manufacturerId,
-      actor_user_id: adminUser.id,
-      actor_role: 'admin',
-      action: auditAction,
-      from_status: currentRow.status,
-      to_status: nextStatus,
-      note: params.note?.trim() ?? '',
-    });
-    if (auditError) warnings.push(`Audit trail could not be saved: ${auditError.message}`);
-
-    let notifTitle = 'Manufacturer Application Update';
-    let notifBody = `Your manufacturer registration status has been updated to ${nextStatus}.`;
-    let notifIcon = 'shield-checkmark-outline';
-
-    if (params.action === 'approve') {
-      notifTitle = 'Manufacturer Application Approved!';
-      notifBody = 'Congratulations! Your plant workspace is fully verified. Operational modules and product catalog are now enabled.';
-      notifIcon = 'checkmark-circle-outline';
-    } else if (params.action === 'reactivate') {
-      notifTitle = 'Manufacturer Account Reactivated';
-      notifBody = 'Your approved manufacturer account access has been restored.';
-      notifIcon = 'checkmark-circle-outline';
-    } else if (nextStatus === 'Rejected') {
-      notifTitle = 'Application Needs Correction';
-      notifBody = `Your manufacturer application requires changes: ${patch.rejection_reason}`;
-      notifIcon = 'alert-circle-outline';
-    } else if (params.action === 'request_docs') {
-      notifTitle = 'Additional Documents Requested';
-      notifBody = `Please upload requested verification documents: ${patch.requested_docs_note}`;
-      notifIcon = 'document-attach-outline';
-    } else if (nextStatus === 'Suspended') {
-      notifTitle = 'Manufacturer Account Suspended';
-      notifBody = `Your account access has been suspended: ${patch.rejection_reason}`;
-      notifIcon = 'ban-outline';
-    }
-
-    const { error: notificationError } = await supabase.from('notifications').insert({
-      user_id: params.manufacturerId,
-      role: 'manufacturer',
-      icon: notifIcon,
-      title: notifTitle,
-      body: notifBody,
-      time_label: 'Just now',
-      target_route: '/manufacturer/onboarding-status',
-      unread: true,
-    });
-    if (notificationError) {
-      warnings.push(`Applicant notification failed: ${notificationError.message}`);
-    }
-
-    return { profile: mapProfileRow(data), warning: warnings.length > 0 ? warnings.join(' ') : undefined };
+    return { profile: mapProfileRow(data) };
   },
 
   async adminUpdateDocumentStatus(
@@ -870,34 +721,14 @@ export const manufacturerSupabaseRepository = {
     adminNote = ''
   ): Promise<{ document: ManufacturerDocument | null; error?: string }> {
     if (!supabase) return { document: null, error: 'Supabase is not configured' };
-    const { data, error } = await supabase
-      .from('manufacturer_documents')
-      .update({
-        verification_status: verificationStatus,
-        admin_note: adminNote.trim(),
-      })
-      .eq('id', documentId)
-      .select('*')
-      .single();
+    const { data, error } = await supabase.rpc('admin_set_manufacturer_document_status', {
+      p_document_id: documentId,
+      p_status: verificationStatus,
+      p_note: adminNote.trim(),
+    });
     if (error || !data) {
       return { document: null, error: error?.message ?? 'Unable to update document status' };
     }
-
-    if (data.manufacturer_id) {
-      await supabase.from('notifications').insert({
-        user_id: data.manufacturer_id,
-        role: 'manufacturer',
-        icon: verificationStatus === 'Verified' ? 'checkmark-circle-outline' : 'alert-circle-outline',
-        title: `Document ${verificationStatus}`,
-        body: `Your document (${data.doc_type.replace(/_/g, ' ')}) has been marked as ${verificationStatus}${
-          adminNote ? `. Note: ${adminNote}` : ''
-        }`,
-        time_label: 'Just now',
-        target_route: '/manufacturer/onboarding-status',
-        unread: true,
-      });
-    }
-
     return { document: mapDocumentRow(data) };
   },
 

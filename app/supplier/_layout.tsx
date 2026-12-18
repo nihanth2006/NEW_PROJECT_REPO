@@ -32,6 +32,7 @@ export default function SupplierLayout() {
       <Stack.Screen name="invoices" />
       <Stack.Screen name="analytics" />
       <Stack.Screen name="profile" />
+      <Stack.Screen name="newVerificationStatus" />
     </Stack>
   );
 }

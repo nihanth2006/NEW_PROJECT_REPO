@@ -819,8 +819,9 @@ export const useAppStore = create<AppState>()(
             Boolean(payload.user.isAdmin) ||
             payload.user.role === 'admin' ||
             rolesList.includes('verification_admin') ||
-            rolesList.includes('supplier') ||
-            payload.user.role === 'supplier' ||
+            // Suppliers reach B2B data only after admin approval (RLS enforces the same server-side).
+            ((rolesList.includes('supplier') || payload.user.role === 'supplier') &&
+              payload.supplierProfile?.verificationStatus === 'Verified') ||
             ((rolesList.includes('manufacturer') || payload.user.role === 'manufacturer') &&
               currentMfgStatus === 'Approved');
 

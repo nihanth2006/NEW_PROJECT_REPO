@@ -340,7 +340,9 @@ export function ManufacturerOnboardingWizard({
 
   const handleCheckEmailStatus = async () => {
     setBusy(true);
-    const res = await manufacturerSupabaseRepository.checkEmailVerification();
+    const res = await manufacturerSupabaseRepository.checkEmailVerification(
+      businessEmail && password ? { email: businessEmail, password } : undefined
+    );
     setBusy(false);
     if (res.verified) {
       setNeedsEmailConfirmNotice(false);

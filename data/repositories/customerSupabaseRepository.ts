@@ -18,6 +18,7 @@ import {
 
 import { normalizeProfileAvatarUrl } from '@/services/newProfileAvatarRules';
 import { isHardAuthSessionError } from '@/services/newAuthSessionHelper';
+import { toUiManufacturerStatus, toUiSupplierStatus } from '@/services/newVerificationStatusRules';
 
 export type CustomerGenderValue = 'Male' | 'Female';
 
@@ -203,7 +204,19 @@ function mapSupplierProfileRow(row: any): SupplierProfile {
     accountNumber: row.account_number ?? '',
     ifscCode: row.ifsc_code ?? '',
     branchName: row.branch_name ?? '',
-    verificationStatus: row.verification_status ?? 'Pending',
+    verificationStatus: toUiSupplierStatus(row.verification_status),
+    applicationStatus: String(row.verification_status ?? 'DRAFT'),
+    rejectionReason: row.rejection_reason ?? '',
+    requestedDocsNote: row.requested_docs_note ?? '',
+    city: row.city ?? '',
+    district: row.district ?? '',
+    state: row.state ?? '',
+    pinCode: row.pin_code ?? '',
+    gstin: row.gstin ?? '',
+    panNumber: row.pan_number ?? '',
+    fssaiOrRegNo: row.fssai_or_reg_no ?? '',
+    description: row.description ?? '',
+    submittedAt: row.submitted_at ?? undefined,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   };
@@ -224,10 +237,9 @@ function normalizeAuthorizedRoles(input: {
   primaryRole: CustomerAuthUser['role'];
 } {
   const roleSet = new Set<Role>();
-  let isSuperAdmin =
-    Boolean(input.isSuperAdminFromRpc) ||
-    input.isAdminFromAdminUsers ||
-    input.profileRole === 'admin';
+  // Admin rights come ONLY from server-side role assignments (get_my_auth_context /
+  // platform_user_roles). Profile metadata and client-editable columns are never trusted.
+  let isSuperAdmin = Boolean(input.isSuperAdminFromRpc);
   let isAdmin = isSuperAdmin || Boolean(input.isVerificationAdminFromRpc);
 
   for (const r of input.platformRoleIds) {
@@ -241,20 +253,16 @@ function normalizeAuthorizedRoles(input: {
       roleSet.add('supplier');
     } else if (r === 'customer') {
       roleSet.add('customer');
-    } else if (r === 'admin') {
-      roleSet.add('verification_admin');
-      isAdmin = true;
-      isSuperAdmin = true;
     }
   }
 
   if (isAdmin || isSuperAdmin) {
     roleSet.add('verification_admin');
   }
-  if (input.profileRole === 'manufacturer' || input.hasManufacturerProfile) {
+  if (input.hasManufacturerProfile) {
     roleSet.add('manufacturer');
   }
-  if (input.profileRole === 'supplier' || input.hasSupplierProfile) {
+  if (input.hasSupplierProfile) {
     roleSet.add('supplier');
   }
 
@@ -336,23 +344,22 @@ async function resolveAuthContextFromSupabase(userId: string) {
     isVerificationAdminFromRpc = Boolean(ctx.is_verification_admin);
     manufacturerStatus =
       typeof ctx.manufacturer_status === 'string' && ctx.manufacturer_status
-        ? (ctx.manufacturer_status as ManufacturerApplicationStatus)
+        ? toUiManufacturerStatus(ctx.manufacturer_status)
         : null;
   } else {
-    const [adminRes, rolesRes, mfgRes] = await Promise.all([
-      supabase.from('admin_users').select('user_id').eq('user_id', userId).maybeSingle(),
-      supabase.from('platform_user_roles').select('role_id').eq('user_id', userId),
+    // RPC unavailable: read the same server-owned role rows directly (RLS: own rows only).
+    const [rolesRes, mfgRes] = await Promise.all([
+      supabase.from('platform_user_roles').select('role_id').eq('user_id', userId).is('revoked_at', null),
       supabase.from('manufacturer_profiles').select('status').eq('id', userId).maybeSingle(),
     ]);
-    isAdminFromAdminUsers = Boolean(!adminRes.error && adminRes.data?.user_id);
     platformRoleIds =
       !rolesRes.error && Array.isArray(rolesRes.data)
         ? rolesRes.data.map((r: any) => String(r.role_id))
         : [];
+    isSuperAdminFromRpc = platformRoleIds.includes('super_admin');
+    isVerificationAdminFromRpc = isSuperAdminFromRpc || platformRoleIds.includes('verification_admin');
     manufacturerStatus =
-      !mfgRes.error && mfgRes.data?.status
-        ? (mfgRes.data.status as ManufacturerApplicationStatus)
-        : null;
+      !mfgRes.error && mfgRes.data?.status ? toUiManufacturerStatus(mfgRes.data.status) : null;
   }
 
   const resolved = normalizeAuthorizedRoles({
@@ -587,42 +594,12 @@ export const customerSupabaseRepository = {
       return { supplierProfile: mapSupplierProfileRow(rpcRes.data) };
     }
 
-    // Fallback when unified_auth_migration.sql has not yet been applied
-    const { data, error } = await supabase
-      .from('supplier_profiles')
-      .upsert(
-        {
-          id: userId,
-          org_name: params.orgName.trim(),
-          supplier_type: params.supplierType.trim(),
-          contact_person: params.contactPerson.trim(),
-          email: params.email.trim(),
-          mobile: params.mobile.trim(),
-          aadhaar_last4: aadhaarLast4,
-          aadhaar_verified: params.aadhaarVerified,
-          account_holder_name: params.accountHolderName.trim(),
-          bank_name: params.bankName.trim(),
-          account_number: params.accountNumber.trim(),
-          ifsc_code: params.ifscCode.trim().toUpperCase(),
-          branch_name: params.branchName.trim(),
-          verification_status: 'Pending',
-        },
-        { onConflict: 'id' }
-      )
-      .select('*')
-      .single();
-
-    if (error || !data) {
-      return {
-        supplierProfile: null,
-        error:
-          error?.message ??
-          rpcRes.error?.message ??
-          'Unable to save supplier profile. Run supabase/unified_auth_migration.sql in Supabase SQL Editor.',
-      };
-    }
-
-    return { supplierProfile: mapSupplierProfileRow(data) };
+    // No direct-table fallback: supplier profiles are created only by the validated
+    // register_supplier_onboarding RPC (direct inserts are blocked by RLS/grants).
+    return {
+      supplierProfile: null,
+      error: rpcRes.error?.message ?? 'Unable to save supplier profile.',
+    };
   },
 
   async signOutCustomer(): Promise<void> {
