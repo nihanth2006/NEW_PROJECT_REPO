@@ -60,6 +60,7 @@ export const newMfgBackend = {
   outletOrderCreate: (outletId: string, productId: string, size: string, jars: number, unitPrice: number, notes = '') =>
     rpc<any>('new_outlet_order_create', { p_outlet_id: outletId, p_product_id: productId, p_size_label: size, p_jars: jars, p_unit_price: unitPrice, p_notes: notes }),
   outletOrderStatus: (orderId: string, status: 'DISPATCHED' | 'DELIVERED' | 'CANCELLED') => rpc<any>('new_outlet_order_status', { p_order_id: orderId, p_status: status }),
+  report: (from: string, to: string) => rpc<any>('new_manufacturer_report', { p_from: from, p_to: to }),
   tasteIntelligence: (days = 180, minSamples = 3) => rpc<any>('new_taste_intelligence', { p_days: days, p_min_samples: minSamples }),
 
   // Chat: one system (new_chat_*). Unread counts for the Chat tab badge.

@@ -157,6 +157,12 @@ export default function ManufacturerMoreScreen() {
 
   const reportsAndAccountItems: MoreMenuItem[] = [
     {
+      icon: 'document-text-outline',
+      title: 'Business Reports',
+      sub: 'Purchasing, receiving, production, QC, cost, sales and outlets for a date range',
+      route: '/manufacturer/newManufacturerReports',
+    },
+    {
       icon: 'bar-chart-outline',
       title: 'Outlet Sales & Performance Reports',
       sub: 'View retail packet revenue, settlement history & stock reports',
