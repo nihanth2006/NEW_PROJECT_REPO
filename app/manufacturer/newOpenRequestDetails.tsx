@@ -26,15 +26,28 @@ export default function NewOpenRequestDetailsScreen() {
 
   useEffect(() => {
     if (!requestId) return;
-    newOpenRequestService.getAllPublishedRequests().then((list) => {
-      const found = list.find((r) => r.id === requestId);
-      setRequest(found);
+    reload();
+  }, [requestId]);
+
+  const reload = () => {
+    newOpenRequestService.getMyRequests().then((list) => {
+      setRequest(list.find((r) => r.id === requestId));
     });
     newOpenRequestService.getResponsesForRequest(requestId).then((resList) => {
       setResponses(resList);
       setLoading(false);
     });
-  }, [requestId]);
+  };
+
+  const handleAccept = async (offerId: string) => {
+    const res = await newOpenRequestService.acceptOffer(offerId);
+    if (!res.ok) {
+      showToast(res.error || 'Could not accept this offer.');
+      return;
+    }
+    showToast('Offer accepted. A purchase order was created — complete payment or agree credit terms in chat.');
+    reload();
+  };
 
   const handleOpenChat = (supplierUserId: string) => {
     setActiveConversation('conv-1');
@@ -47,9 +60,13 @@ export default function NewOpenRequestDetailsScreen() {
     router.back();
   };
 
-  const handleFulfill = async () => {
-    await newOpenRequestService.updateRequestStatus(requestId, 'fulfilled');
-    showToast('Request marked as fulfilled.');
+  const handleClose = async () => {
+    const res = await newOpenRequestService.updateRequestStatus(requestId, 'closed');
+    if (!res.ok) {
+      showToast(res.error || 'Could not close this request.');
+      return;
+    }
+    showToast('Request closed.');
     router.back();
   };
 
@@ -67,33 +84,33 @@ export default function NewOpenRequestDetailsScreen() {
 
   return (
     <BurgundyCanvas style={styles.root}>
-      <TopBar title={request.ingredient_name} showBack />
+      <TopBar title={request.ingredientName} showBack />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={[styles.card, WebGlassStyle.elevated(24)]}>
           <FrostedBackdrop intensity={28} variant="elevated" highlightOpacity={0.24} />
           <View style={styles.rowBetween}>
-            <Text style={styles.catText}>{request.ingredient_category}</Text>
-            <StatusBadge label={request.status.toUpperCase()} tone="green" />
+            <Text style={styles.catText}>{request.ingredientCategory}</Text>
+            <StatusBadge label={request.status.toUpperCase()} tone={request.status === 'cancelled' || request.status === 'closed' ? 'grey' : 'green'} />
           </View>
-          <Text style={styles.ingName}>{request.ingredient_name}</Text>
+          <Text style={styles.ingName}>{request.ingredientName}</Text>
           <Text style={styles.qtyText}>
-            Required: {request.required_quantity} {request.unit}
+            Required: {request.requiredQuantity} {request.unit}
           </Text>
 
           <View style={styles.divider} />
 
           <View style={styles.metaRow}>
             <Text style={styles.metaLabel}>Delivery Location:</Text>
-            <Text style={styles.metaVal}>{request.delivery_location}</Text>
+            <Text style={styles.metaVal}>{request.deliveryLocation}</Text>
           </View>
           <View style={styles.metaRow}>
             <Text style={styles.metaLabel}>Required Date:</Text>
-            <Text style={styles.metaVal}>{request.required_delivery_date}</Text>
+            <Text style={styles.metaVal}>{request.requiredDeliveryDate}</Text>
           </View>
-          {request.quality_grade && (
+          {request.qualityGrade && (
             <View style={styles.metaRow}>
               <Text style={styles.metaLabel}>Quality Grade:</Text>
-              <Text style={styles.metaVal}>{request.quality_grade}</Text>
+              <Text style={styles.metaVal}>{request.qualityGrade}</Text>
             </View>
           )}
           {request.specifications && (
@@ -105,7 +122,7 @@ export default function NewOpenRequestDetailsScreen() {
 
           <View style={styles.actionRow}>
             <View style={{ flex: 1 }}>
-              <Button title="Mark Fulfilled" compact onPress={handleFulfill} />
+              <Button title="Close Request" compact onPress={handleClose} />
             </View>
             <View style={{ flex: 1 }}>
               <Button title="Cancel Request" compact variant="secondary" onPress={handleCancel} />
@@ -125,18 +142,19 @@ export default function NewOpenRequestDetailsScreen() {
               <View key={resp.id} style={[styles.respCard, WebGlassStyle.card(20)]}>
                 <FrostedBackdrop intensity={22} variant="default" highlightOpacity={0.2} />
                 <View style={styles.rowBetween}>
-                  <Text style={styles.supplierTitle}>Supplier Partner</Text>
+                  <Text style={styles.supplierTitle}>{resp.supplier_name || 'Supplier'}</Text>
                   <StatusBadge label={resp.status.toUpperCase()} tone="amber" />
                 </View>
                 <Text style={styles.msgText}>"{resp.supplier_message}"</Text>
                 {resp.offered_quantity && (
                   <Text style={styles.offerText}>Offered: {resp.offered_quantity} units @ ₹{resp.offered_price ?? 'N/A'}</Text>
                 )}
-                <Button
-                  title="Open Business Chat"
-                  compact
-                  onPress={() => handleOpenChat(resp.supplier_user_id)}
-                />
+                {resp.status === 'submitted' && (request.status === 'open' || request.status === 'offers_received') && (
+                  <Button title="Accept Offer" compact onPress={() => handleAccept(resp.id)} />
+                )}
+                {resp.status === 'accepted' && (
+                  <Button title="Open Business Chat" compact onPress={() => handleOpenChat(resp.supplier_user_id)} />
+                )}
               </View>
             ))}
           </View>

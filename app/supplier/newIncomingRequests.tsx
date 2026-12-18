@@ -323,9 +323,9 @@ export default function NewIncomingRequestsScreen() {
           <View style={styles.list}>
             {filteredRequests.map((req) => {
               const tone =
-                req.status === 'fulfilled'
+                req.status === 'accepted'
                   ? 'green'
-                  : req.status === 'responses_received' || req.status === 'in_discussion'
+                  : req.status === 'offers_received'
                   ? 'blue'
                   : 'amber';
               return (
