@@ -788,6 +788,11 @@ export const useAppStore = create<AppState>()(
           updates.isAuthenticated = true;
           updates.authSessionStatus = 'authenticated';
           updates.tasteProfile = payload.tasteProfile ?? INITIAL_TASTE_PROFILE;
+          if (payload.preferredLanguage && payload.preferredLanguage !== get().language) {
+            updates.language = payload.preferredLanguage;
+            applyI18nLanguage(payload.preferredLanguage).catch(() => {});
+            persistLanguageLocally(payload.preferredLanguage).catch(() => {});
+          }
           if (payload.addresses) {
             updates.addresses = payload.addresses;
             const def = payload.addresses.find((a) => a.isDefault) ?? payload.addresses[0];

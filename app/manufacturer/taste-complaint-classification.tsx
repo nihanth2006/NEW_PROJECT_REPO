@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -19,6 +19,13 @@ import { Button } from '@/components/common/Button';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { FilterChips } from '@/components/common/FilterChips';
 import { useAppStore } from '@/store/useAppStore';
+import { supabase } from '@/lib/supabase';
+import {
+  fetchManufacturerTasteFeedback,
+  isTasteFeedbackBackendEnabled,
+  subscribeToTasteFeedbackChanges,
+  updateTasteInvestigationApi,
+} from '@/services/newTasteFeedbackService';
 import { TasteFeedbackSubmission, TasteComplaintCategory, InvestigationStatus } from '@/types';
 import { translateStatus, useTranslation } from '@/lib/i18n';
 
@@ -68,6 +75,36 @@ export default function ManufacturerTasteComplaintClassificationScreen() {
   const [correctiveActions, setCorrectiveActions] = useState('');
   const [linkedBatch, setLinkedBatch] = useState('');
   const [internalNoteText, setInternalNoteText] = useState('');
+
+  // Live Customer Taste Feedback from Supabase (own products only, customer identity pseudonymised server-side).
+  const reloadLiveFeedback = useCallback(async () => {
+    if (!isTasteFeedbackBackendEnabled()) return;
+    try {
+      const rows = await fetchManufacturerTasteFeedback();
+      useAppStore.setState({ tasteFeedbacks: rows });
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to load customer taste feedback.');
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    if (!isTasteFeedbackBackendEnabled() || !supabase) return;
+    let unsubscribe: () => void = () => {};
+    let active = true;
+    supabase.auth.getUser().then(({ data }) => {
+      if (!active) return;
+      const uid = data.user?.id;
+      if (!uid) return;
+      unsubscribe = subscribeToTasteFeedbackChanges(uid, () => {
+        void reloadLiveFeedback();
+      });
+    });
+    void reloadLiveFeedback();
+    return () => {
+      active = false;
+      unsubscribe();
+    };
+  }, [reloadLiveFeedback]);
 
   // Core metrics calculated from actual state
   const totalFeedback = tasteFeedbacks.length;
@@ -162,6 +199,17 @@ export default function ManufacturerTasteComplaintClassificationScreen() {
       causes,
       actions
     );
+    if (isTasteFeedbackBackendEnabled()) {
+      updateTasteInvestigationApi(selectedFeedback.id, {
+        status: newStatus,
+        assignedOwner: assignee || undefined,
+        findings: findings || undefined,
+        possibleCauses: causes,
+        correctiveActions: actions,
+      })
+        .catch((err: any) => showToast(err?.message || 'Unable to save the investigation.'))
+        .finally(() => void reloadLiveFeedback());
+    }
     showToast(t('toasts.investigationUpdated', { id: selectedFeedback.id, status: translateStatus(newStatus) }));
     setSelectedFeedback(null);
   };
@@ -169,6 +217,11 @@ export default function ManufacturerTasteComplaintClassificationScreen() {
   const handleAddNote = () => {
     if (!selectedFeedback || !internalNoteText.trim()) return;
     addTasteInternalNote(selectedFeedback.id, 'R. Prasad (QA Lead)', internalNoteText.trim());
+    if (isTasteFeedbackBackendEnabled()) {
+      updateTasteInvestigationApi(selectedFeedback.id, { note: internalNoteText.trim() })
+        .catch((err: any) => showToast(err?.message || 'Unable to save the note.'))
+        .finally(() => void reloadLiveFeedback());
+    }
     setInternalNoteText('');
     const updated = useAppStore.getState().tasteFeedbacks.find((f) => f.id === selectedFeedback.id);
     if (updated) setSelectedFeedback(updated);

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { BrandPalette, Burgundy, Fonts, Radii, WebGlassStyle } from '@/constants/theme';
@@ -60,6 +60,13 @@ export default function CustomerPaymentScreen() {
   const cart = useAppStore((s) => s.cart);
   const promoCode = useAppStore((s) => s.promoCode);
   const selectedAddress = useAppStore((s) => s.selectedAddress);
+  const addresses = useAppStore((s) => s.addresses);
+  const slotParam = useLocalSearchParams<{ slot?: string }>().slot;
+  const deliverySlot: 'morning' | 'evening' = slotParam === 'evening' ? 'evening' : 'morning';
+  // Saved address id lets the backend snapshot the address from the customer's own record (RLS-checked).
+  const selectedAddressId =
+    addresses.find((a) => `${a.line1}, ${a.line2}` === selectedAddress)?.id ??
+    addresses.find((a) => a.isDefault)?.id;
   const showToast = useAppStore((s) => s.showToast);
 
   const methods = [
@@ -112,6 +119,7 @@ export default function CustomerPaymentScreen() {
 
   const orderFingerprint = JSON.stringify({
     address: selectedAddress,
+    deliverySlot,
     promoCode: promoCode || '',
     items: cart.map((i) => ({
       id: i.productId,
@@ -377,12 +385,20 @@ export default function CustomerPaymentScreen() {
             error?: string;
           }>('create-payment-order', {
             address: useAppStore.getState().selectedAddress,
+            addressId: selectedAddressId,
+            deliverySlot,
             items: useAppStore.getState().cart,
             promoCode: useAppStore.getState().promoCode,
             idempotencyKey,
           });
           const createData = createRes.data;
           if (!createRes.ok || !createData?.ok) {
+            if ((createData as any)?.code === 'CHECKOUT_EXPIRED') {
+              // The unpaid attempt expired server-side: the next tap must start a fresh checkout attempt.
+              checkoutAttemptRef.current = null;
+              pendingOrderRef.current = null;
+              AsyncStorage.removeItem(PENDING_CHECKOUT_STORAGE_KEY).catch(() => {});
+            }
             throw new Error(createRes.error || 'Failed to initialize Razorpay order.');
           }
 
@@ -491,6 +507,8 @@ export default function CustomerPaymentScreen() {
           image: c.image,
         })),
         address: state.selectedAddress,
+        addressId: selectedAddressId,
+        deliverySlot,
         paymentMethod: method,
         promoCode: state.promoCode || undefined,
         customerName: state.customerUser?.fullName,

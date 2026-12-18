@@ -110,7 +110,7 @@ export default function CustomerCheckoutScreen() {
       );
       return;
     }
-    router.push('/customer/payment');
+    router.push({ pathname: '/customer/payment', params: { slot: slotId } });
   };
 
   const subtotal = cart.reduce((sum, i) => sum + i.unitPrice * i.quantity, 0);

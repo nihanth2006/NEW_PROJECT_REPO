@@ -14,6 +14,7 @@ import {
   Role,
   SupplierProfile,
   TasteProfile,
+  LanguageCode,
 } from '@/types';
 
 import { normalizeProfileAvatarUrl } from '@/services/newProfileAvatarRules';
@@ -52,6 +53,7 @@ export interface CustomerSyncPayload {
   categories?: CategoryRecord[];
   products?: CustomerProduct[];
   tasteProfile?: TasteProfile;
+  preferredLanguage?: LanguageCode;
   addresses?: DeliveryAddress[];
   wishlistIds?: string[];
   cart?: CartItem[];
@@ -98,7 +100,11 @@ function mapProductRow(row: any, imagesByProduct?: Map<string, ProductImageRecor
     maker: row.maker,
     origin: row.origin,
     fssai: row.fssai,
-    image: getPickleProImage(row.name) ?? row.image,
+    // Prefer the product's Supabase Storage image (product-images bucket); fall back to the bundled asset.
+    image:
+      typeof row.image === 'string' && /^https:\/\//.test(row.image)
+        ? row.image
+        : getPickleProImage(row.name) ?? row.image,
     description: row.description,
     ingredients: row.ingredients,
     storage: row.storage,
@@ -822,6 +828,9 @@ export const customerSupabaseRepository = {
         categories: categories ?? undefined,
         products: products ?? undefined,
         tasteProfile: parseTasteProfile(profile?.taste_profile),
+        preferredLanguage: (['en', 'hi', 'mr', 'gu', 'ta', 'te'] as const).find(
+          (code) => code === (profile?.preferred_language ?? meta.preferred_language)
+        ),
         addresses:
           !addressesRes.error && addressesRes.data
             ? addressesRes.data.map(mapAddressRow)

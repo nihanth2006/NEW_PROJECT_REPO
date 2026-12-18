@@ -40,6 +40,10 @@ export interface PlaceCustomerOrderPayload {
     image?: string;
   }>;
   address: string;
+  /** Saved address id (customer_addresses.id); the backend snapshots it from the caller's own record. */
+  addressId?: string;
+  /** Delivery window chosen at checkout; the backend books the next free slot transactionally. */
+  deliverySlot?: 'morning' | 'evening';
   paymentMethod?: string;
   promoCode?: string;
   deliveryCharge?: number;
@@ -776,6 +780,9 @@ export async function updateManufacturerOrderStatusApi(
     dispatchNotes?: string;
     deliveryConfirmationSource?: DeliveryConfirmationSource;
     deliveryProofNote?: string;
+    /** Mandatory (validated in new_update_fulfillment_status) when rejecting or cancelling. */
+    reason?: string;
+    rejectionReason?: string;
     batchAssignments?: OrderBatchAssignmentInput[];
   }
 ): Promise<ManagedCustomerOrder> {

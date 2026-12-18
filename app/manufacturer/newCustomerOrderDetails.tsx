@@ -69,6 +69,7 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
   const [courierPartner, setCourierPartner] = useState('');
   const [trackingId, setTrackingId] = useState('');
   const [dispatchNotes, setDispatchNotes] = useState('');
+  const [decisionReason, setDecisionReason] = useState('');
 
   // Delivery confirmation inputs
   const [deliverySource, setDeliverySource] = useState<DeliveryConfirmationSource>('MANUFACTURER_DIRECT');
@@ -233,6 +234,9 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
               dispatchNotes: dispatchNotes.trim() || undefined,
             }
           : {}),
+        ...(nextStatus === 'REJECTED' || nextStatus === 'CANCELLED'
+          ? { reason: decisionReason.trim() || undefined, rejectionReason: decisionReason.trim() || undefined }
+          : {}),
         ...(extra?.includeDelivery
           ? {
               deliveryConfirmationSource: deliverySource,
@@ -348,6 +352,13 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
                     <Ionicons name="checkmark-circle-outline" size={18} color={BrandPalette.white} />
                     <Text style={styles.primaryActionText}>Confirm Order</Text>
                   </Pressable>
+                  <TextInput
+                    value={decisionReason}
+                    onChangeText={setDecisionReason}
+                    placeholder="Reason (required to reject or cancel)"
+                    placeholderTextColor={BrandPalette.textMuted}
+                    style={styles.input}
+                  />
                   <View style={styles.dualRow}>
                     <Pressable
                       disabled={updating}
@@ -484,7 +495,7 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
 
               {order.status === 'READY_FOR_DISPATCH' && (
                 <View style={styles.formStack}>
-                  <Text style={styles.formLabel}>Courier / Delivery Partner (Optional)</Text>
+                  <Text style={styles.formLabel}>Courier / Delivery Partner (Required)</Text>
                   <TextInput
                     value={courierPartner}
                     onChangeText={setCourierPartner}
