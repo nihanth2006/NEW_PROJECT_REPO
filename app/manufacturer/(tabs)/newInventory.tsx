@@ -72,30 +72,26 @@ export default function ManufacturerInventoryTabScreen() {
         newPhase1InventoryService.getManufacturerInventory(),
         (async (): Promise<FinishedLotRow[]> => {
           if (!supabase) return [];
-          const { data: userRes } = await supabase.auth.getUser();
-          const uid = userRes.user?.id;
-          if (!uid) return [];
+          // QC-approved finished stock only (created by new_qc_inspect). jars_remaining is already net of customer/outlet allocations.
           const { data } = await supabase
-            .from('finished_inventory_lots')
-            .select('*')
-            .eq('owner_id', uid)
-            .order('created_at', { ascending: false });
+            .from('new_finished_batch_stock')
+            .select('*, customer_products(name, price)')
+            .order('manufactured_on', { ascending: true });
           return (data ?? []).map((r: any) => {
-            const acc = Number(r.accepted_jars ?? 0);
-            const res = Number(r.reserved_jars ?? 0);
-            const sold = Number(r.sold_jars ?? 0);
+            const total = Number(r.jars_total ?? 0);
+            const left = Number(r.jars_remaining ?? 0);
             return {
               id: String(r.id),
-              productName: String(r.product_name ?? 'Pickle Product'),
+              productName: String(r.customer_products?.name ?? r.product_id),
               batchId: String(r.batch_id ?? ''),
-              lotCode: String(r.lot_code ?? ''),
-              jarSize: String(r.jar_size ?? '500 g'),
-              acceptedJars: acc,
-              reservedJars: res,
-              soldJars: sold,
-              saleableJars: Math.max(0, acc - res - sold),
-              sellingPrice: Number(r.selling_price ?? 350),
-              status: String(r.status ?? 'Published'),
+              lotCode: String(r.batch_code ?? ''),
+              jarSize: String(r.size_label ?? ''),
+              acceptedJars: total,
+              reservedJars: 0,
+              soldJars: Math.max(0, total - left),
+              saleableJars: r.status === 'ELIGIBLE' ? left : 0,
+              sellingPrice: Number(r.customer_products?.price ?? 0),
+              status: String(r.status ?? 'ELIGIBLE'),
               expiryDate: r.expiry_date ? String(r.expiry_date).slice(0, 10) : '',
             };
           });

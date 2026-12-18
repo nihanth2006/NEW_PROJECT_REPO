@@ -221,6 +221,23 @@ export const newPhase1InventoryService = {
       qualityStatus: r.status === 'QUARANTINE' ? 'Rejected' : 'Accepted',
       storageLocation: r.storage_location ?? '',
     }));
-    return { lots, ledger: ledRes.data ?? [] };
+    const delta = (type: string, q: number) =>
+      type === 'RECEIVED' || type === 'ADJUSTED' ? q : type === 'WASTED' || type === 'RETURNED' || type === 'CONSUMED' ? -q : 0;
+    const ledger = (ledRes.data ?? []).map((r: any) => {
+      const q = Number(r.quantity ?? 0);
+      const after = Number(r.on_hand_after ?? 0);
+      return {
+        id: String(r.id),
+        ingredient_name: r.material_key,
+        transaction_type: r.entry_type,
+        quantity: Math.abs(q),
+        unit: 'kg',
+        reference_id: r.ref_id ?? null,
+        previous_balance: after - delta(String(r.entry_type), q),
+        new_balance: after,
+        created_at: r.created_at,
+      };
+    });
+    return { lots, ledger };
   },
 };

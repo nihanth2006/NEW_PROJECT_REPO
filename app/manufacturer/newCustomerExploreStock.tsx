@@ -34,11 +34,13 @@ export default function NewCustomerExploreStockScreen() {
 
     const [prodRes, lotsRes] = await Promise.all([
       supabase.from('customer_products').select('*').order('name', { ascending: true }),
+      // Only QC-approved, unexpired, non-recalled stock is counted as released to customers.
       userId
         ? supabase
-            .from('finished_inventory_lots')
-            .select('product_id, accepted_jars, sold_jars, reserved_jars')
-            .eq('owner_id', userId)
+            .from('new_finished_batch_stock')
+            .select('product_id, jars_remaining, expiry_date, status')
+            .eq('status', 'ELIGIBLE')
+            .gt('expiry_date', new Date().toISOString().slice(0, 10))
         : Promise.resolve({ data: [], error: null }),
     ]);
 
@@ -49,11 +51,7 @@ export default function NewCustomerExploreStockScreen() {
     const jarTotals: Record<string, number> = {};
     for (const lot of (lotsRes.data as any[]) ?? []) {
       const pid = String(lot.product_id || '');
-      const avail = Math.max(
-        0,
-        Number(lot.accepted_jars ?? 0) - Number(lot.sold_jars ?? 0) - Number(lot.reserved_jars ?? 0)
-      );
-      jarTotals[pid] = (jarTotals[pid] ?? 0) + avail;
+      jarTotals[pid] = (jarTotals[pid] ?? 0) + Math.max(0, Number(lot.jars_remaining ?? 0));
     }
     setReleasedJarsByProduct(jarTotals);
     setLoading(false);
