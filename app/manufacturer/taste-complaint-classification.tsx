@@ -20,6 +20,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { FilterChips } from '@/components/common/FilterChips';
 import { useAppStore } from '@/store/useAppStore';
 import { supabase } from '@/lib/supabase';
+import { newMfgBackend } from '@/services/newMfgBackendService';
 import {
   fetchManufacturerTasteFeedback,
   isTasteFeedbackBackendEnabled,
@@ -55,7 +56,7 @@ export default function ManufacturerTasteComplaintClassificationScreen() {
   const router = useRouter();
   const showToast = useAppStore((s) => s.showToast);
   const tasteFeedbacks = useAppStore((s) => s.tasteFeedbacks);
-  const batches = useAppStore((s) => s.batches);
+  const [insights, setInsights] = useState<any | null>(null);
   const updateTasteInvestigationStatus = useAppStore((s) => s.updateTasteInvestigationStatus);
   const addTasteInternalNote = useAppStore((s) => s.addTasteInternalNote);
 
@@ -105,6 +106,10 @@ export default function ManufacturerTasteComplaintClassificationScreen() {
       unsubscribe();
     };
   }, [reloadLiveFeedback]);
+
+  useEffect(() => {
+    newMfgBackend.tasteIntelligence(180, 3).then(setInsights).catch((e: any) => showToast(e?.message ?? 'Unable to load batch insights.'));
+  }, [showToast]);
 
   // Core metrics calculated from actual state
   const totalFeedback = tasteFeedbacks.length;
@@ -530,53 +535,36 @@ export default function ManufacturerTasteComplaintClassificationScreen() {
           <View style={{ gap: 12 }}>
             <Text style={styles.secTitle}>{t('manufacturer.complaints.batchHotspots')}</Text>
             <Text style={styles.secSub}>
-              {t('manufacturer.dashboard.linkedToBatchesSub')}
+              Batch patterns are computed on the server from feedback linked to real production batches. A batch needs at least 3 feedback entries before a pattern is reported.
             </Text>
-
-            {[
-              {
-                batchId: 'BAT-AVA-260610-02',
-                product: 'Andhra Avakaya Mango Pickle',
-                productionDate: '10 Jun 2026',
-                recipeVersion: 'Recipe v2.4 (Guntur Chilli)',
-                complaintsCount: tasteFeedbacks.filter((f) => f.batchRef === 'BAT-AVA-260610-02').length,
-                topIssue: 'Spice Level (Capsaicin spike)',
-              },
-              {
-                batchId: 'BAT-LEM-260612-01',
-                product: 'Classic Lemon Pickle',
-                productionDate: '12 Jun 2026',
-                recipeVersion: 'Recipe v2.1 (Citric balance)',
-                complaintsCount: tasteFeedbacks.filter((f) => f.batchRef === 'BAT-LEM-260612-01').length,
-                topIssue: 'Sourness (Too sour)',
-              },
-              {
-                batchId: 'BAT-GON-260614-01',
-                product: 'Gongura Pickle',
-                productionDate: '14 Jun 2026',
-                recipeVersion: 'Recipe v1.9',
-                complaintsCount: tasteFeedbacks.filter((f) => f.batchRef === 'BAT-GON-260614-01').length,
-                topIssue: 'Saltiness (Over tolerance)',
-              },
-              {
-                batchId: 'Batch Not Identified',
-                product: 'Legacy / Retail Store Stock',
-                productionDate: 'N/A',
-                recipeVersion: 'Unknown',
-                complaintsCount: tasteFeedbacks.filter((f) => !f.batchRef || f.batchRef === 'Batch Not Identified').length,
-                topIssue: 'General sensory report',
-              },
-            ].map((b, i) => (
-              <View key={i} style={styles.batchCard}>
+            {insights?.message ? <Text style={styles.secSub}>{insights.message}</Text> : null}
+            {insights ? (
+              <Text style={styles.secSub}>
+                {insights.totalFeedback} feedback entries in the last 180 days · {insights.linkedToBatch} linked to a batch · {insights.unlinked} not linked
+              </Text>
+            ) : null}
+            {(insights?.byBatch ?? []).map((b: any) => (
+              <View key={b.batchCode} style={styles.batchCard}>
                 <FrostedBackdrop />
                 <View style={styles.batchTop}>
-                  <Text style={styles.batchCode}>{b.batchId}</Text>
-                  <StatusBadge label={`${b.complaintsCount}`} tone={b.complaintsCount > 0 ? 'amber' : 'green'} />
+                  <Text style={styles.batchCode}>{b.batchCode}</Text>
+                  <StatusBadge
+                    label={b.insufficientData ? 'Insufficient data' : b.needsAttention ? 'Needs attention' : 'No pattern'}
+                    tone={b.insufficientData ? 'grey' : b.needsAttention ? 'red' : 'green'}
+                  />
                 </View>
-                <Text style={styles.batchProdText}>{b.product} · {b.recipeVersion}</Text>
-                <Text style={styles.batchMetaText}>{b.productionDate} · {b.topIssue}</Text>
+                <Text style={styles.batchProdText}>{b.productName}</Text>
+                <Text style={styles.batchMetaText}>
+                  {b.feedbackCount} feedback · avg {b.avgRating}★ · {b.lowRatings} low ratings · {b.wouldNotBuyAgain} would not buy again
+                </Text>
               </View>
             ))}
+            {insights && Object.keys(insights.issueCounts ?? {}).length > 0 ? (
+              <Text style={styles.batchMetaText}>
+                Reported issues: {Object.entries(insights.issueCounts).map(([k, v]) => `${k} (${v})`).join(' · ')}
+              </Text>
+            ) : null}
+            {!insights ? <Text style={styles.secSub}>Loading batch insights…</Text> : null}
           </View>
         )}
 
