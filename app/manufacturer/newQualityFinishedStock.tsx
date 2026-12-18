@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
 import { Burgundy, Fonts, Radii, Shadows, WebGlassStyle } from '@/constants/theme';
 import { BurgundyCanvas } from '@/components/common/BurgundyCanvas';
 import { FrostedBackdrop } from '@/components/common/FrostedBackdrop';
@@ -16,17 +15,40 @@ import {
 import { useAppStore } from '@/store/useAppStore';
 import { formatWeight } from '@/utils/format';
 import { supabase } from '@/lib/supabase';
-import { upsertProductManufacturerMappingApi } from '@/services/newCustomerOrderService';
+import { newMfgBackend } from '@/services/newMfgBackendService';
 
+interface QcForm {
+  taste: string;
+  aroma: string;
+  texture: string;
+  color: string;
+  ph: string;
+  notes: string;
+  jars: Record<string, string>;
+  producedKg: string;
+  wastageKg: string;
+}
+
+const EMPTY_FORM: QcForm = { taste: '', aroma: '', texture: '', color: '', ph: '', notes: '', jars: {}, producedKg: '', wastageKg: '0' };
+
+/**
+ * Step 7 — Quality check & finished stock.
+ * Stock becomes sellable ONLY through new_qc_inspect(APPROVED): the server validates maturation, scores, pH and jar counts,
+ * derives expiry from the batch's shelf life (never invented), and creates QC-approved finished stock + customer inventory.
+ */
 export default function NewQualityFinishedStockScreen() {
   const router = useRouter();
   const [batches, setBatches] = useState<any[]>([]);
+  const [sizesByProduct, setSizesByProduct] = useState<Record<string, { label: string; grams: number }[]>>({});
   const [loading, setLoading] = useState(true);
-  const [approvingId, setApprovingId] = useState<string | null>(null);
-  const [approvedQtyInput, setApprovedQtyInput] = useState('');
-  const [rejectedQtyInput, setRejectedQtyInput] = useState('0');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [forms, setForms] = useState<Record<string, QcForm>>({});
   const [workflowTick, setWorkflowTick] = useState(0);
   const showToast = useAppStore((s) => s.showToast);
+
+  const formOf = (id: string): QcForm => forms[id] ?? EMPTY_FORM;
+  const patchForm = (id: string, patch: Partial<QcForm>) =>
+    setForms((prev) => ({ ...prev, [id]: { ...(prev[id] ?? EMPTY_FORM), ...patch } }));
 
   const loadBatches = useCallback(async () => {
     if (!supabase) {
@@ -34,35 +56,15 @@ export default function NewQualityFinishedStockScreen() {
       return;
     }
     setLoading(true);
-
-    const { data: userRes } = await supabase.auth.getUser();
-    const userId = userRes.user?.id;
-    if (!userId) {
-      setBatches([]);
-      setLoading(false);
-      return;
-    }
-
-    const { data, error } = await supabase
-      .from('production_batches')
-      .select('*')
-      .eq('owner_id', userId)
-      .order('created_at', { ascending: false });
-
-    if (!error && data) {
-      const qaBatches = data.filter((b: any) => {
-        const st = String(b.status || '');
-        return (
-          st === 'READY_FOR_QA' ||
-          st === 'PRESERVING' ||
-          st === 'Production Completed' ||
-          st === 'COMPLETED' ||
-          st === 'RELEASED'
-        );
-      });
-      setBatches(qaBatches);
-    } else {
-      setBatches([]);
+    const { data } = await supabase.from('new_production_batches').select('*').order('created_at', { ascending: false });
+    const list = data ?? [];
+    setBatches(list);
+    const productIds = Array.from(new Set(list.map((b: any) => b.product_id)));
+    if (productIds.length > 0) {
+      const { data: prods } = await supabase.from('customer_products').select('id, sizes').in('id', productIds);
+      const map: Record<string, { label: string; grams: number }[]> = {};
+      for (const p of prods ?? []) map[p.id] = Array.isArray(p.sizes) ? p.sizes : [];
+      setSizesByProduct(map);
     }
     setLoading(false);
   }, []);
@@ -77,153 +79,66 @@ export default function NewQualityFinishedStockScreen() {
     }, [loadBatches])
   );
 
-  const handleApproveAndRelease = async (batch: any) => {
-    if (!supabase) return;
-    const totalQty = Number(batch.actual_kg || batch.target_kg || 50);
-    const approvedQty = Number(approvedQtyInput || totalQty);
-    const rejectedQty = Number(rejectedQtyInput || 0);
-
-    if (approvedQty <= 0) {
-      showToast('Enter valid approved quantity.');
-      return;
-    }
-    if (approvedQty + rejectedQty > totalQty) {
-      showToast('Approved + Rejected cannot exceed total batch output quantity.');
-      return;
-    }
-
-    setApprovingId(batch.id);
+  const run = async (id: string, fn: () => Promise<string>) => {
+    setBusyId(id);
     try {
-      const { data: userRes } = await supabase.auth.getUser();
-      const userId = userRes.user?.id;
-      if (!userId) {
-        showToast('Authenticated manufacturer session required.');
-        return;
-      }
-
-      // Idempotent duplicate release guard: check if this batch already has a finished lot
-      const { data: existingLot } = await supabase
-        .from('finished_inventory_lots')
-        .select('id')
-        .eq('batch_id', batch.id)
-        .eq('owner_id', userId)
-        .maybeSingle();
-
-      // 1. Update batch status to RELEASED scoped to owner
-      await supabase
-        .from('production_batches')
-        .update({
-          status: 'RELEASED',
-          approved_quantity: approvedQty,
-          rejected_quantity: rejectedQty,
-          qa_approved_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        })
-        .eq('id', batch.id)
-        .eq('owner_id', userId);
-
-      // Resolve real catalog product for this batch (never guess or hardcode another pickle ID)
-      let catalogProduct: { id: string; price: number | null; name: string } | null = null;
-      if (batch.product_id) {
-        const { data: byId } = await supabase
-          .from('customer_products')
-          .select('id, price, name')
-          .eq('id', batch.product_id)
-          .maybeSingle();
-        if (byId) catalogProduct = byId as any;
-      }
-      if (!catalogProduct && batch.product_name) {
-        const { data: byName } = await supabase
-          .from('customer_products')
-          .select('id, price, name')
-          .ilike('name', String(batch.product_name).trim())
-          .maybeSingle();
-        if (byName) catalogProduct = byName as any;
-      }
-
-      const resolvedProductId = catalogProduct?.id || batch.product_id || null;
-      const resolvedSellingPrice = Number(
-        catalogProduct?.price ?? batch.selling_price ?? batch.unit_price ?? 0
-      );
-
-      // 2. Insert into finished_inventory_lots only if not already released
-      if (!existingLot) {
-        const lotId = `FIN-${String(batch.id).replace(/[^A-Za-z0-9]/g, '').slice(-8)}`;
-        await supabase.from('finished_inventory_lots').insert({
-          id: lotId,
-          owner_id: userId,
-          ...(resolvedProductId ? { product_id: resolvedProductId } : {}),
-          product_name: batch.product_name || batch.raw_material || 'Pickle Product',
-          batch_id: batch.id,
-          lot_code: `LOT-${String(batch.id).slice(0, 6)}`,
-          jar_size: '500 g',
-          total_jars: Math.round(approvedQty * 2),
-          accepted_jars: Math.round(approvedQty * 2),
-          reserved_jars: 0,
-          sold_jars: 0,
-          selling_price: resolvedSellingPrice > 0 ? resolvedSellingPrice : 0,
-          status: 'Published',
-          published_to_shop: Boolean(resolvedProductId),
-          expiry_date: new Date(Date.now() + 365 * 86400000).toISOString().slice(0, 10),
-        });
-      }
-
-      // 2b. Sync linked Preservation & Maturation batch to RELEASED for automatic FIFO allocation
-      const { data: linkedPres } = await supabase
-        .from('new_preservation_records')
-        .select('id, allocated_quantity_kg')
-        .eq('batch_id', batch.id)
-        .eq('manufacturer_id', userId)
-        .maybeSingle();
-
-      if (linkedPres?.id) {
-        const alreadyAllocated = Math.max(0, Number(linkedPres.allocated_quantity_kg ?? 0));
-        const availKg = Math.max(0, approvedQty - alreadyAllocated);
-        const nowIso = new Date().toISOString();
-        await supabase
-          .from('new_preservation_records')
-          .update({
-            fifo_status: availKg <= 0 ? 'EXHAUSTED' : 'RELEASED',
-            maturation_status: 'Completed',
-            original_quantity_kg: approvedQty,
-            available_quantity_kg: availKg,
-            actual_release_date: nowIso.slice(0, 10),
-            released_at: nowIso,
-            updated_at: nowIso,
-          })
-          .eq('id', linkedPres.id)
-          .eq('manufacturer_id', userId);
-      }
-
-      // 3. Automatically update Customer Product stock & persist verified product→manufacturer routing mapping
-      if (resolvedProductId) {
-        await supabase
-          .from('customer_products')
-          .update({ is_available: true })
-          .eq('id', resolvedProductId);
-
-        await upsertProductManufacturerMappingApi({
-          productId: resolvedProductId,
-          manufacturerId: userId,
-          notes: `Verified during QA release of batch #${batch.id}`,
-        }).catch(() => {});
-      }
-
-      showToast(
-        existingLot
-          ? `Batch #${batch.id} was already released to Finished Stock.`
-          : `Batch #${batch.id} approved! ${approvedQty} kg released to Finished Stock & Customer Explore.`
-      );
-      setApprovedQtyInput('');
-      setRejectedQtyInput('0');
+      showToast(await fn());
       setWorkflowTick((t) => t + 1);
-      loadBatches();
-    } catch (err: any) {
-      showToast(err?.message || 'Failed to release stock.');
+      await loadBatches();
+    } catch (e: any) {
+      showToast(e?.message || 'Action failed.');
     } finally {
-      setApprovingId(null);
+      setBusyId(null);
     }
   };
+
+  const handleComplete = (b: any) => {
+    const f = formOf(b.id);
+    const kg = Number(f.producedKg);
+    if (!kg || kg <= 0) return showToast('Enter the actual produced quantity (kg).');
+    return run(b.id, async () => {
+      await newMfgBackend.completeProduction(b.id, kg, Number(f.wastageKg || 0));
+      return `Production recorded. Maturation runs until ${b.eligible_date}.`;
+    });
+  };
+
+  const handleReadyForQc = (b: any) =>
+    run(b.id, async () => {
+      await newMfgBackend.batchReadyForQc(b.id);
+      return 'Batch moved to quality inspection.';
+    });
+
+  const handleInspect = (b: any, result: 'APPROVED' | 'REJECTED' | 'NEEDS_REVIEW') => {
+    const f = formOf(b.id);
+    const jarCounts: Record<string, number> = {};
+    for (const [label, v] of Object.entries(f.jars)) if (v !== '' && Number(v) >= 0) jarCounts[label] = Math.floor(Number(v));
+    return run(b.id, async () => {
+      const res = await newMfgBackend.qcInspect(
+        b.id,
+        result,
+        { taste: Number(f.taste), aroma: Number(f.aroma), texture: Number(f.texture), color: Number(f.color), ph: Number(f.ph) },
+        f.notes,
+        result === 'APPROVED' ? jarCounts : undefined
+      );
+      return result === 'APPROVED'
+        ? `Batch ${b.batch_code} approved. ${res?.stockLines ?? 0} size line(s) released as QC-approved stock.`
+        : `Batch ${b.batch_code} marked ${result === 'REJECTED' ? 'rejected' : 'needs review'}. No stock released.`;
+    });
+  };
+
+  const scoreInput = (b: any, key: 'taste' | 'aroma' | 'texture' | 'color' | 'ph', label: string) => (
+    <View style={styles.inputGroup} key={key}>
+      <Text style={styles.inputLabel}>{label}</Text>
+      <TextInput
+        style={styles.input}
+        placeholder={key === 'ph' ? 'e.g. 3.6' : '1-5'}
+        placeholderTextColor="#6B7280"
+        keyboardType="numeric"
+        value={formOf(b.id)[key]}
+        onChangeText={(v) => patchForm(b.id, { [key]: v } as Partial<QcForm>)}
+      />
+    </View>
+  );
 
   return (
     <BurgundyCanvas style={styles.root}>
@@ -235,91 +150,100 @@ export default function NewQualityFinishedStockScreen() {
           <Text style={styles.heroKicker}>QUALITY APPROVAL · STEP 7</Text>
           <Text style={styles.heroTitle}>Quality Check & Finished Stock</Text>
           <Text style={styles.heroSub}>
-            Inspect preserved pickle batches, record approved quantities, and release finished stock into customer exploration.
+            Only matured batches can be inspected. Stock reaches customers only after a QC approval with real jar counts.
           </Text>
         </View>
 
         {batches.length === 0 && !loading ? (
-          <EmptyState
-            icon="shield-checkmark-outline"
-            title="No batches awaiting QA"
-            description="Complete preservation batches to perform quality checks."
-          />
+          <EmptyState icon="shield-checkmark-outline" title="No production batches" description="Start production from a verified recipe to create a batch." />
         ) : (
           <View style={styles.list}>
             {batches.map((b) => {
-              const st = String(b.status || 'PENDING');
-              const totalQty = Number(b.actual_kg || b.target_kg || 50);
-
+              const st = String(b.status);
+              const f = formOf(b.id);
+              const matured = new Date().toISOString().slice(0, 10) >= String(b.eligible_date);
+              const sizes = sizesByProduct[b.product_id] ?? [];
+              const busy = busyId === b.id;
+              const tone = st === 'QC_APPROVED' ? 'green' : st === 'QC_REJECTED' ? 'red' : 'amber';
               return (
                 <View key={b.id} style={[styles.card, WebGlassStyle.card(20)]}>
                   <FrostedBackdrop intensity={24} variant="default" highlightOpacity={0.18} />
                   <View style={styles.topRow}>
                     <View style={styles.idWrap}>
-                      <Text style={styles.batchId}>Batch #{b.id}</Text>
-                      <Text style={styles.dateText}>Status: {st.replace('_', ' ')}</Text>
+                      <Text style={styles.batchId}>{b.batch_code}</Text>
+                      <Text style={styles.dateText}>Eligible for QC: {b.eligible_date}</Text>
                     </View>
-                    <StatusBadge label={st === 'RELEASED' ? 'RELEASED' : 'READY FOR QA'} tone={st === 'RELEASED' ? 'green' : 'amber'} />
+                    <StatusBadge label={st.replace(/_/g, ' ')} tone={tone as any} />
                   </View>
-
                   <View style={styles.details}>
-                    <Text style={styles.pickleName}>{b.product_name || b.raw_material || 'Pickle Batch'}</Text>
-                    <Text style={styles.meta}>Total Prepared: {formatWeight(totalQty)}</Text>
+                    <Text style={styles.pickleName}>{b.product_name}</Text>
+                    <Text style={styles.meta}>
+                      Planned {formatWeight(Number(b.planned_output_kg))}
+                      {b.produced_kg != null ? ` · Produced ${formatWeight(Number(b.produced_kg))}` : ''}
+                    </Text>
                   </View>
 
-                  {st !== 'RELEASED' ? (
+                  {st === 'IN_PRODUCTION' && (
                     <View style={styles.formSection}>
                       <View style={styles.inputGroup}>
-                        <Text style={styles.inputLabel}>Approved Qty (kg)</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder={String(totalQty)}
-                          placeholderTextColor="#6B7280"
-                          keyboardType="numeric"
-                          value={approvedQtyInput}
-                          onChangeText={setApprovedQtyInput}
-                        />
+                        <Text style={styles.inputLabel}>Produced (kg)</Text>
+                        <TextInput style={styles.input} keyboardType="numeric" value={f.producedKg} onChangeText={(v) => patchForm(b.id, { producedKg: v })} />
                       </View>
                       <View style={styles.inputGroup}>
-                        <Text style={styles.inputLabel}>Rejected Qty (kg)</Text>
-                        <TextInput
-                          style={styles.input}
-                          placeholder="0"
-                          placeholderTextColor="#6B7280"
-                          keyboardType="numeric"
-                          value={rejectedQtyInput}
-                          onChangeText={setRejectedQtyInput}
-                        />
+                        <Text style={styles.inputLabel}>Wastage (kg)</Text>
+                        <TextInput style={styles.input} keyboardType="numeric" value={f.wastageKg} onChangeText={(v) => patchForm(b.id, { wastageKg: v })} />
                       </View>
-                    </View>
-                  ) : (
-                    <View style={styles.releasedBox}>
-                      <Text style={styles.releasedText}>
-                        Approved & Released: {formatWeight(Number(b.approved_quantity || totalQty))}
-                      </Text>
+                      <Button title={busy ? 'Saving…' : 'Record production output'} compact disabled={busy} onPress={() => handleComplete(b)} />
                     </View>
                   )}
 
-                  <View style={styles.footerRow}>
-                    <View>
-                      <Text style={styles.valLabel}>Action</Text>
-                      <Text style={styles.valText}>{st === 'RELEASED' ? 'Available in Customer Shop' : 'Ready for QA Approval'}</Text>
-                    </View>
-                    {st !== 'RELEASED' ? (
-                      <Button
-                        title={approvingId === b.id ? 'Releasing...' : 'Approve & Release Stock'}
-                        compact
-                        disabled={approvingId === b.id}
-                        onPress={() => handleApproveAndRelease(b)}
-                      />
+                  {st === 'MATURING' && (
+                    matured ? (
+                      <Button title={busy ? 'Moving…' : 'Maturation complete → send to QC'} compact disabled={busy} onPress={() => handleReadyForQc(b)} />
                     ) : (
-                      <Button
-                        title="View Customer Shop →"
-                        compact
-                        onPress={() => router.push('/manufacturer/newCustomerExploreStock')}
-                      />
-                    )}
-                  </View>
+                      <Text style={styles.meta}>Maturing — QC unlocks on {b.eligible_date}.</Text>
+                    )
+                  )}
+
+                  {(st === 'QC_PENDING' || st === 'NEEDS_REVIEW') && (
+                    <View style={styles.formSection}>
+                      {scoreInput(b, 'taste', 'Taste (1-5)')}
+                      {scoreInput(b, 'aroma', 'Aroma (1-5)')}
+                      {scoreInput(b, 'texture', 'Texture (1-5)')}
+                      {scoreInput(b, 'color', 'Colour (1-5)')}
+                      {scoreInput(b, 'ph', 'pH')}
+                      {sizes.map((sz) => (
+                        <View style={styles.inputGroup} key={sz.label}>
+                          <Text style={styles.inputLabel}>Jars filled — {sz.label}</Text>
+                          <TextInput
+                            style={styles.input}
+                            keyboardType="numeric"
+                            placeholder="0"
+                            placeholderTextColor="#6B7280"
+                            value={f.jars[sz.label] ?? ''}
+                            onChangeText={(v) => patchForm(b.id, { jars: { ...f.jars, [sz.label]: v } })}
+                          />
+                        </View>
+                      ))}
+                      <View style={styles.inputGroup}>
+                        <Text style={styles.inputLabel}>Notes (required unless approving)</Text>
+                        <TextInput style={styles.input} value={f.notes} onChangeText={(v) => patchForm(b.id, { notes: v })} />
+                      </View>
+                      <View style={styles.footerRow}>
+                        <Button title="Approve" compact disabled={busy} onPress={() => handleInspect(b, 'APPROVED')} />
+                        <Button title="Needs review" compact variant="secondary" disabled={busy} onPress={() => handleInspect(b, 'NEEDS_REVIEW')} />
+                        <Button title="Reject" compact variant="secondary" disabled={busy} onPress={() => handleInspect(b, 'REJECTED')} />
+                      </View>
+                    </View>
+                  )}
+
+                  {st === 'QC_APPROVED' && (
+                    <View style={styles.footerRow}>
+                      <Text style={styles.releasedText}>Approved — QC-approved stock is visible to customers.</Text>
+                      <Button title="View Customer Shop →" compact onPress={() => router.push('/manufacturer/newCustomerExploreStock')} />
+                    </View>
+                  )}
+                  {st === 'QC_REJECTED' && <Text style={styles.meta}>Rejected — no stock was released.</Text>}
                 </View>
               );
             })}
