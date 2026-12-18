@@ -11,12 +11,12 @@ Live project: `evinazsokefuaxxgrmob` (the only reachable one). Branch `claude/pr
 | Procurement (chat→quote→PO→payment/credit) | NOT TESTED | WORKING for DB; PARTIALLY WORKING for Razorpay (functions deployed, **keys missing**) | PARTIALLY WORKING (`newSupplierPaymentService` routed to `new-b2b-payments`) | Mig01 suite 52/52 live; Razorpay happy path NOT TESTED (no keys) |
 | Receiving | NOT TESTED (no receiving screen wired) | WORKING (partial delivery, accepted qty only, no auto-RECEIVED) | NOT IMPLEMENTED | Mig02 suite 39/39 live |
 | Raw inventory | NOT TESTED | WORKING (append-only ledger, no negative stock, lot traceability) | NOT IMPLEMENTED | Mig02 39/39 live |
-| Recipes | Recipe Version UI removed; screens still on legacy mock-based service → PARTIALLY WORKING | WORKING (manufacturer enters, admin approves, not own; immutable snapshots) | NOT IMPLEMENTED | Mig03 55/55 live. Recipes for 56 products must be entered by manufacturers (none invented) |
-| Production verification | NOT TESTED | WORKING (unique batch id, atomic FIFO consume) | NOT IMPLEMENTED | Mig03 55/55 live |
+| Recipes | PARTIALLY WORKING (library/details/verification screens read `new_recipes`; Recipe Version UI removed; no recipe *entry form* yet — RPC + `saveRecipeForApproval` exist) | WORKING (manufacturer enters, admin approves, not own; immutable snapshots) | PARTIALLY WORKING (`newRecipeBackendService`, no mock recipes in screens) | Mig03 55/55 live. Recipes for 56 products must be entered by manufacturers (none invented) |
+| Production verification | PARTIALLY WORKING (verification screen now calls `new_production_check` + `new_start_production`; server-issued batch code; **not run in a UI**) | WORKING (unique batch id, atomic FIFO consume) | PARTIALLY WORKING | Mig03 55/55 live; screen NOT TESTED |
 | Preservation / FIFO | NOT TESTED | WORKING (expired lots skipped, recalled batches excluded; food safety over FIFO) | NOT IMPLEMENTED | Mig03/04 suites |
 | QC | NOT TESTED | WORKING (APPROVED / REJECTED / NEEDS_REVIEW) | NOT IMPLEMENTED | Mig03 55/55 live |
 | Finished goods → customer inventory | n/a | WORKING (only QC-approved stock; customer order FIFO allocation triggers) | PARTIALLY WORKING (customer E2E scripts still call the disabled `new_manufacturer_set_stock`) | Mig03/04 suites incl. outlet/customer pool sharing |
-| Unified chat | NOT TESTED (duplicate chat services NOT yet consolidated) | WORKING (`new_chat_*`, unread counts) | NOT IMPLEMENTED | Mig01 52/52 live |
+| Unified chat | PARTIALLY WORKING (all chat screens already wrap one `NewBusinessChatWorkspace`; duplicate localStorage `newManufacturerChatService` deleted; Chat-tab unread badge added) | WORKING (`new_chat_*`, unread counts, read receipts) | PARTIALLY WORKING (service uses direct RLS tables because Edge Function `new-business-chat` does not exist; marks read via `new_chat_mark_read`) | Mig01 52/52 live; UI NOT TESTED |
 | Notebook digitization | NOT TESTED | PARTIALLY WORKING (3 inputs, validation, flagging, verify, dedupe all WORKING; **OCR needs GEMINI_API_KEY**; Excel export not verified) | PARTIALLY WORKING (`new-notebook-tools` deployed) | HTTP smoke PASS (auth, 503 OCR_NOT_CONFIGURED, bad-PDF rejected); OCR extraction NOT TESTED |
 | Forecasting | NOT TESTED | WORKING for readiness (explicit "Insufficient historical data") | NOT IMPLEMENTED | PASS in mig04 suite |
 | MRP | NOT TESTED | WORKING | NOT IMPLEMENTED | PASS in mig04 suite |
@@ -25,13 +25,13 @@ Live project: `evinazsokefuaxxgrmob` (the only reachable one). Branch `claude/pr
 | Outlets | NOT TESTED | WORKING (shared FIFO pool, restore on cancel) | NOT IMPLEMENTED | PASS in mig04 suite |
 | Purchase orders | NOT TESTED | WORKING | PARTIALLY WORKING | Mig01 52/52 |
 | Live delivery | NOT TESTED | PARTIALLY WORKING (status-based only; **no GPS claimed**; no carrier integration) | NOT IMPLEMENTED (`new-deliveries` function does not exist) | NOT TESTED |
-| Open requests | NOT TESTED (service still localStorage-based) | WORKING (open→offers_received→accepted→PO) | NOT IMPLEMENTED | Mig01 52/52 |
+| Open requests | PARTIALLY WORKING (screens use real statuses open/offers_received/accepted/closed/cancelled; Accept Offer button) | WORKING (open→offers_received→accepted→PO) | WORKING at API level (service rewritten, localStorage removed) | Mig01 52/52 live + HTTP check with real users: create, supplier visibility, attacker blocked, offer → `offers_received`. Accept→PO via UI NOT TESTED |
 | Reports | NOT IMPLEMENTED | NOT IMPLEMENTED (no report/export RPCs beyond the data RPCs) | NOT IMPLEMENTED | NOT TESTED |
 | Governance | NOT TESTED | WORKING (no self-approval, document expiry admin-only, alerts) | NOT IMPLEMENTED | PASS in mig03/04 suites |
 | Profile / settings | NOT TESTED | PARTIALLY WORKING (existing Phase 1 profile data) | Existing | Phase 1 suites |
 
 ## Not done / blockers (stated plainly)
-1. **Frontend rewiring is largely NOT done.** Added `services/newMfgBackendService.ts` (typed RPC client) and removed the Recipe Version UI; the existing screens and ~10 legacy services (recipes from mock data, open requests in localStorage, duplicate chat services) are not yet migrated. Duplicate chat consolidation not done.
+1. **Frontend rewiring is partial.** Done: open requests, recipe library/details, production start, chat unread/read, Recipe Version UI removal. Still on legacy services: dashboard, inventory/receiving, QC, notebook, forecast, MRP, cost, outlets, taste, reports screens; legacy mock `newRecipeService` is kept only because old unit tests import it. No screen was exercised in a running UI.
 2. **Missing credentials:** `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `GEMINI_API_KEY`. Functions return honest 503s; no payment is faked.
 3. **`new-razorpay-webhook` B2B branch is committed but not redeployed live.**
 4. Edge Functions referenced by the frontend but not existing: `new-procurement`, `new-preservation`, `new-deliveries`, `new-business-chat`, `new-supplier-hub`.

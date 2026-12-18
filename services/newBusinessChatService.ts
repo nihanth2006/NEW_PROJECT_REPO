@@ -700,6 +700,23 @@ class NewBusinessChatService {
     return { ok: false, error: res.error || 'Unable to update conversation archive state.' };
   }
 
+  /** Server-side read receipt + unread reset (new_chat_mark_read). Never throws. */
+  async markRead(conversationId: string): Promise<void> {
+    if (!supabase || !conversationId) return;
+    try {
+      await supabase.rpc('new_chat_mark_read', { p_conversation_id: conversationId });
+    } catch {
+      // non-blocking
+    }
+  }
+
+  /** Total unread across the caller's conversations, for the Chat tab badge. */
+  async getUnreadTotal(): Promise<number> {
+    if (!supabase) return 0;
+    const { data, error } = await supabase.rpc('new_chat_unread_total');
+    return error ? 0 : Number(data ?? 0);
+  }
+
   async getMessagesPage(
     conversationId: string,
     cursor?: ChatPaginationCursor | null,
@@ -716,6 +733,9 @@ class NewBusinessChatService {
         error: 'Please sign in to read private business messages.',
       };
     }
+
+    // Opening the conversation marks it read (clears the unread badge; the sender sees read receipts).
+    void this.markRead(conversationId);
 
     const res = await invokeSupabaseEdgeFunction<{
       ok: boolean;
