@@ -184,6 +184,13 @@ export default function NewRecipeManagementScreen() {
 
                 </View>
 
+                <Button
+                  title={currentVer ? 'Edit recipe' : 'Create recipe'}
+                  compact
+                  variant="secondary"
+                  onPress={() => router.push(`/manufacturer/newRecipeForm?productId=${item.productId}` as any)}
+                />
+
                 {stockReadiness && (
                   <Text
                     style={[

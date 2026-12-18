@@ -57,6 +57,7 @@ export default function ManufacturerLayout() {
       <Stack.Screen name="newVerifiedBatches" />
       <Stack.Screen name="newBatchRecipeVerification" />
       <Stack.Screen name="newRecipeManagement" />
+      <Stack.Screen name="newRecipeForm" />
       <Stack.Screen name="newRecipeDetails" />
       <Stack.Screen name="newMonthlySalesPlanner" />
       <Stack.Screen name="newPurchaseOrders" />

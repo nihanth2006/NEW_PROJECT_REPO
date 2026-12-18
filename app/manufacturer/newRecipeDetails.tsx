@@ -27,7 +27,10 @@ export default function NewRecipeDetailsScreen() {
         <TopBar title="Recipe Details" showBack />
         <View style={styles.centerBox}>
           <Text style={styles.errorText}>{recipesLoading ? 'Loading recipe…' : 'No recipe has been entered for this product yet. Enter one and submit it for approval.'}</Text>
-          <Button title="Back to library" onPress={() => router.back()} />
+          {!recipesLoading && productId ? (
+            <Button title="Create recipe" onPress={() => router.push(`/manufacturer/newRecipeForm?productId=${productId}` as any)} />
+          ) : null}
+          <Button title="Back to library" variant="secondary" onPress={() => router.back()} />
         </View>
       </BurgundyCanvas>
     );
@@ -76,7 +79,12 @@ export default function NewRecipeDetailsScreen() {
           </View>
 
           <View style={styles.actionRow}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, gap: 8 }}>
+              <Button
+                title="Edit recipe"
+                variant="secondary"
+                onPress={() => router.push(`/manufacturer/newRecipeForm?productId=${productId}` as any)}
+              />
               <Button
                 title="Verify Recipe for Batch"
                 onPress={() =>
