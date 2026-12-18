@@ -187,10 +187,6 @@ export default function NewBatchDetailsScreen() {
                 <Text style={styles.detailLabel}>Recipe ID</Text>
                 <Text style={styles.detailVal}>{recipeId}</Text>
               </View>
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Recipe Version</Text>
-                <Text style={styles.detailVal}>{recipeVersion}</Text>
-              </View>
               {targetKg > 0 && (
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Target Batch Yield</Text>

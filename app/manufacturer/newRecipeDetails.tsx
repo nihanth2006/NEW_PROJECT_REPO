@@ -85,13 +85,6 @@ export default function NewRecipeDetailsScreen() {
                 }
               />
             </View>
-            <View style={{ flex: 1 }}>
-              <Button
-                title="Version History"
-                variant="secondary"
-                onPress={() => router.push(`/manufacturer/newRecipeVersion?productId=${productId}` as any)}
-              />
-            </View>
           </View>
         </View>
 

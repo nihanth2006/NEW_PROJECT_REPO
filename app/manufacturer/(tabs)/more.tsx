@@ -81,13 +81,6 @@ export default function ManufacturerMoreScreen() {
       testID: 'more-recipe-management-btn',
     },
     {
-      icon: 'git-branch-outline',
-      title: 'Recipe Version History',
-      sub: 'Audit historical recipe revisions & create new QA versions',
-      route: '/manufacturer/newRecipeVersion',
-      testID: 'more-recipe-version-btn',
-    },
-    {
       icon: 'shield-checkmark-outline',
       title: 'Batch Recipe Verification',
       sub: 'Complete mandatory pre-production recipe gate & verify batch',

@@ -209,12 +209,6 @@ export default function NewRecipeManagementScreen() {
                   >
                     <Text style={styles.actionText}>View Recipe</Text>
                   </Pressable>
-                  <Pressable
-                    onPress={() => router.push(`/manufacturer/newRecipeVersion?productId=${item.productId}` as any)}
-                    style={styles.actionLink}
-                  >
-                    <Text style={styles.actionText}>Versions ({item.versions.length})</Text>
-                  </Pressable>
                 </View>
               </Pressable>
             );
