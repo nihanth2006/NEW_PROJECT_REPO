@@ -1,4 +1,4 @@
-import { invokeRazorpayEdgeFunction } from './newPaymentApiClient';
+import { invokeRazorpayEdgeFunction as invokeEdge } from './newPaymentApiClient';
 import { openRazorpayMobileCheckout } from './newRazorpayMobileSdk';
 import type { BusinessChatMessage } from './newBusinessChatService';
 import type {
@@ -37,6 +37,21 @@ export interface CheckB2bStatusResult {
   paymentRequest?: SupplierPaymentRequestRecord;
   message?: string;
   error?: string;
+}
+
+// All B2B payment calls go to ONE Edge Function (new-b2b-payments) with an action.
+const ACTIONS: Record<string, string> = {
+  'get-b2b-payment-data': 'data',
+  'create-b2b-payment-request': 'create',
+  'cancel-b2b-payment-request': 'cancel',
+  'get-b2b-checkout-config': 'checkout_config',
+  'verify-b2b-payment': 'verify',
+  'mark-b2b-payment-failed': 'mark_failed',
+  'check-payment-status': 'status',
+};
+function invokeRazorpayEdgeFunction<T extends Record<string, any>>(name: string, body?: Record<string, any>) {
+  const { scope: _scope, ...rest } = body ?? {};
+  return invokeEdge<T>('new-b2b-payments', { ...rest, action: ACTIONS[name] ?? name });
 }
 
 class NewSupplierPaymentService {

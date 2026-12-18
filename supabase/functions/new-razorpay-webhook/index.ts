@@ -35,8 +35,27 @@ Deno.serve(async (req) => {
     const payment = event.payload?.payment?.entity;
     const refund = event.payload?.refund?.entity;
     if (payment && ['payment.captured', 'payment.authorized', 'payment.failed', 'order.paid'].includes(type)) {
-      const { data: known } = await admin.from('customer_orders').select('id').eq('razorpay_order_id', payment.order_id).maybeSingle();
-      if (known) await applyProviderPayment(admin, String(payment.order_id), payment, 'webhook', false);
+      const { data: b2b } = await admin.from('new_supplier_payment_requests').select('id,amount_paise,status').eq('razorpay_order_id', payment.order_id).maybeSingle();
+      if (b2b) {
+        // Supplier purchase-order payment: PAID only for a captured payment of the exact amount.
+        if ((type === 'payment.captured' || type === 'order.paid') && payment.status === 'captured' && Number(payment.amount) === Number(b2b.amount_paise)) {
+          const { error } = await admin.rpc('new_b2b_payment_mark_paid', {
+            p_payment_request_id: b2b.id, p_razorpay_order_id: String(payment.order_id),
+            p_razorpay_payment_id: String(payment.id), p_amount_paise: Number(payment.amount),
+            p_method: String(payment.method ?? ''), p_source: 'razorpay_webhook', p_webhook_event_id: eventId,
+          });
+          if (error) throw new Error(error.message);
+        } else if (type === 'payment.failed') {
+          const { error } = await admin.rpc('new_b2b_payment_mark_failed', {
+            p_payment_request_id: b2b.id, p_reason: String(payment.error_description ?? 'Payment failed'),
+            p_cancelled_only: false, p_source: 'razorpay_webhook', p_actor: null,
+          });
+          if (error) throw new Error(error.message);
+        }
+      } else {
+        const { data: known } = await admin.from('customer_orders').select('id').eq('razorpay_order_id', payment.order_id).maybeSingle();
+        if (known) await applyProviderPayment(admin, String(payment.order_id), payment, 'webhook', false);
+      }
     } else if (refund && (type === 'refund.processed' || type === 'refund.failed')) {
       let refundId = refund.notes?.refund_id as string | undefined;
       if (!refundId) {
