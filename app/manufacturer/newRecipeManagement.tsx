@@ -14,14 +14,14 @@ import {
   NewWorkflowStepFooter,
   NewWorkflowStepTopBanner,
 } from '@/components/manufacturer/newWorkflowStepChrome';
-import { newRecipeService } from '@/services/newRecipeService';
+import { useNewRecipes } from '@/services/newRecipeBackendService';
 import { newPhase1InventoryService } from '@/services/newPhase1InventoryService';
 import { evaluateRecipeStockReadiness } from '@/services/newProcurementChainRules';
 import { ManufacturerInventoryLot } from '@/types';
 
 export default function NewRecipeManagementScreen() {
   const router = useRouter();
-  const allRecipes = newRecipeService.getAllRecipes();
+  const { records: allRecipes, loading: recipesLoading, refresh: refreshRecipes } = useNewRecipes();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -173,17 +173,15 @@ export default function NewRecipeManagementScreen() {
                 <FrostedBackdrop intensity={22} variant="default" highlightOpacity={0.2} />
                 <View style={styles.cardHeader}>
                   <Text style={styles.recipeIdText}>{item.recipeId}</Text>
-                  <StatusBadge label={currentVer?.status ?? 'Draft'} tone={tone} />
+                  <StatusBadge label={currentVer?.status ?? 'No recipe'} tone={tone} />
                 </View>
                 <Text style={styles.pickleName}>{item.pickleName}</Text>
                 <Text style={styles.pickleCategory}>{item.category}</Text>
 
                 <View style={styles.cardMeta}>
-                  <Text style={styles.metaText}>Ver: {item.currentVersion}</Text>
-                  <Text style={styles.metaText}>·</Text>
+                  
                   <Text style={styles.metaText}>{currentVer?.ingredients.length ?? 0} ingredients</Text>
-                  <Text style={styles.metaText}>·</Text>
-                  <Text style={styles.metaText}>{currentVer?.expectedYieldKg ?? 15} kg yield</Text>
+
                 </View>
 
                 {stockReadiness && (

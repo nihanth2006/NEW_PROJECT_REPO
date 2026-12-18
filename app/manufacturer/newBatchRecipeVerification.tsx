@@ -10,8 +10,8 @@ import { TopBar } from '@/components/common/TopBar';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { SectionTitle } from '@/components/common/SectionTitle';
 import { Button } from '@/components/common/Button';
-import { newRecipeService } from '@/services/newRecipeService';
-import { newBatchService } from '@/services/newBatchService';
+import { newMfgBackend } from '@/services/newMfgBackendService';
+import { useNewRecipes } from '@/services/newRecipeBackendService';
 import { useAppStore } from '@/store/useAppStore';
 
 export default function NewBatchRecipeVerificationScreen() {
@@ -19,13 +19,15 @@ export default function NewBatchRecipeVerificationScreen() {
   const params = useLocalSearchParams<{ productId?: string }>();
   const showToast = useAppStore((s) => s.showToast);
   const customerUser = useAppStore((s) => s.customerUser);
-  const allRecipes = newRecipeService.getAllRecipes();
+  const { records: allRecipes, getByProductId } = useNewRecipes();
 
   const [selectedProductId, setSelectedProductId] = useState<string>(
     params.productId || allRecipes[0]?.productId || 'prod-avakaya'
   );
   const [showPickerModal, setShowPickerModal] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [plannedKg, setPlannedKg] = useState('');
+  const [starting, setStarting] = useState(false);
 
   useEffect(() => {
     if (params.productId && allRecipes.some((r) => r.productId === params.productId)) {
@@ -35,7 +37,7 @@ export default function NewBatchRecipeVerificationScreen() {
     }
   }, [params.productId]);
 
-  const recipeRecord = newRecipeService.getRecipeByProductId(selectedProductId) ?? allRecipes[0];
+  const recipeRecord = getByProductId(selectedProductId) ?? allRecipes[0];
   const currentVer = recipeRecord?.versions[0];
 
   // Verification checklist state
@@ -59,35 +61,38 @@ export default function NewBatchRecipeVerificationScreen() {
       showToast('You must verify all mandatory ingredients before starting production.');
       return;
     }
-    const shortCode = recipeRecord.pickleName.substring(0, 3).toUpperCase();
-    const batchId = `BATCH-${shortCode}-${Math.floor(1000 + Math.random() * 9000)}`;
-    const verifiedBy = customerUser?.fullName || customerUser?.email || 'Manufacturer Master Chef';
-
-    const record = {
-      batchId,
-      productId: recipeRecord.productId,
-      pickleName: recipeRecord.pickleName,
-      recipeId: recipeRecord.recipeId,
-      recipeVersion: currentVer?.versionNumber ?? '1.0',
-      ingredientSnapshot: currentVer?.ingredients ?? [],
-      verifiedBy,
-    };
-
-    const res = await newBatchService.saveBatchSnapshot(record);
-    if (!res.ok) {
-      showToast(res.error || 'Failed to save production batch snapshot to Supabase');
+    const kg = parseFloat(plannedKg);
+    if (!kg || kg <= 0) {
+      showToast('Enter the planned batch size in kg.');
       return;
     }
-
-    const snapshot = {
-      batchId,
-      pickleName: recipeRecord.pickleName,
-      recipeId: recipeRecord.recipeId,
-      version: currentVer?.versionNumber ?? '1.0',
-      verifiedDate: new Date().toLocaleString(),
-    };
-    setCreatedBatchSnapshot(snapshot);
-    showToast(`Batch ${batchId} saved to Supabase and verified successfully!`);
+    if (currentVer?.status !== 'Approved') {
+      showToast('Only an admin-approved recipe can be used for production.');
+      return;
+    }
+    setStarting(true);
+    try {
+      // Server verifies approved recipe + usable (non-expired) raw stock, then atomically reserves and consumes FIFO lots.
+      const check = await newMfgBackend.productionCheck(recipeRecord.productId, kg);
+      if (!check?.ok) {
+        const msgs = Array.isArray(check?.errors) ? check.errors.join(' ') : 'Not enough usable raw material.';
+        showToast(msgs);
+        return;
+      }
+      const res = await newMfgBackend.startProduction(recipeRecord.productId, kg);
+      setCreatedBatchSnapshot({
+        batchId: String(res?.batchCode ?? res?.batchId),
+        pickleName: recipeRecord.pickleName,
+        recipeId: recipeRecord.recipeId,
+        version: currentVer?.versionNumber ?? '',
+        verifiedDate: new Date().toLocaleString(),
+      });
+      showToast(`Batch ${res?.batchCode ?? ''} started. Raw material consumed from FIFO lots.`);
+    } catch (e: any) {
+      showToast(e?.message || 'Could not start production.');
+    } finally {
+      setStarting(false);
+    }
   };
 
   const filteredPickles = allRecipes.filter((r) =>
@@ -263,8 +268,15 @@ export default function NewBatchRecipeVerificationScreen() {
             </View>
 
             <View style={styles.footerBox}>
+              <TextInput
+                value={plannedKg}
+                onChangeText={setPlannedKg}
+                keyboardType="decimal-pad"
+                placeholder="Planned batch size (kg)"
+                style={{ borderWidth: 1, borderColor: BrandPalette.border, borderRadius: Radii.xl, padding: 12, marginBottom: 10, backgroundColor: BrandPalette.white }}
+              />
               <Button
-                title="VERIFY RECIPE & START PRODUCTION"
+                title={starting ? 'STARTING…' : 'VERIFY RECIPE & START PRODUCTION'}
                 fullWidth
                 onPress={handleStartProduction}
               />

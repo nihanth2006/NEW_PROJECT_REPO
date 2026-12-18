@@ -10,14 +10,15 @@ import { TopBar } from '@/components/common/TopBar';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { SectionTitle } from '@/components/common/SectionTitle';
 import { Button } from '@/components/common/Button';
-import { newRecipeService } from '@/services/newRecipeService';
+import { useNewRecipes } from '@/services/newRecipeBackendService';
 
 export default function NewRecipeDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const productId = (params.productId as string) || 'prod-avakaya';
 
-  const recipeRecord = newRecipeService.getRecipeByProductId(productId);
+  const { getByProductId, loading: recipesLoading } = useNewRecipes();
+  const recipeRecord = getByProductId(productId);
   const currentVer = recipeRecord?.versions[0];
 
   if (!recipeRecord || !currentVer) {
@@ -25,7 +26,7 @@ export default function NewRecipeDetailsScreen() {
       <BurgundyCanvas style={styles.root}>
         <TopBar title="Recipe Details" showBack />
         <View style={styles.centerBox}>
-          <Text style={styles.errorText}>Recipe not found for this product.</Text>
+          <Text style={styles.errorText}>{recipesLoading ? 'Loading recipe…' : 'No recipe has been entered for this product yet. Enter one and submit it for approval.'}</Text>
           <Button title="Back to library" onPress={() => router.back()} />
         </View>
       </BurgundyCanvas>
