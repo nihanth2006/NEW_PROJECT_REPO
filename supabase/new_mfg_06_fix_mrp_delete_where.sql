@@ -1,0 +1,3 @@
+-- Applied live as new_mfg_06_fix_mrp_delete_where. The hosted DB rejects DELETE without WHERE (pg_safeupdate);
+-- the fix is `delete from pg_temp.new_mrp_req where true;` in new_mrp_plan, already applied in
+-- new_mfg_04_notebook_cost_outlets_insights.sql (the source of truth for the function body).

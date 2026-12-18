@@ -130,6 +130,12 @@ export default function ManufacturerMoreScreen() {
       route: '/manufacturer/newOpenRequests',
     },
     {
+      icon: 'calculator-outline',
+      title: 'Material Requirements (MRP)',
+      sub: 'Raw material needed for a production plan vs usable stock and inbound POs',
+      route: '/manufacturer/newMrpPlanner',
+    },
+    {
       icon: 'clipboard-outline',
       title: 'My Ingredient Requests',
       sub: 'Track submitted Supplier Hub enquiries & reservations',

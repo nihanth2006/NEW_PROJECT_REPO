@@ -288,7 +288,7 @@ begin
   if v_uid is null then raise exception 'Please sign in.' using errcode = '28000'; end if;
   if jsonb_typeof(p_plan) <> 'array' or jsonb_array_length(p_plan) = 0 then raise exception 'Provide at least one product with a planned quantity.' using errcode = '22023'; end if;
   create temp table if not exists pg_temp.new_mrp_req (material_key text, material_name text, unit text, required numeric) on commit drop;
-  delete from pg_temp.new_mrp_req;
+  delete from pg_temp.new_mrp_req where true;
   for item in select * from jsonb_array_elements(p_plan) loop
     if coalesce((item ->> 'plannedKg')::numeric, 0) <= 0 then raise exception 'Planned quantity must be positive.' using errcode = '22023'; end if;
     select * into r from public.new_recipes where manufacturer_user_id = v_uid and product_id = item ->> 'productId' and status = 'APPROVED';
