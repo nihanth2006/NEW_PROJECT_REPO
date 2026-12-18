@@ -1,0 +1,42 @@
+# PicklePro Manufacturer Module — Status Report
+
+Live project: `evinazsokefuaxxgrmob` (the only reachable one). Branch `claude/practical-volta-xad15c`.
+"Test Result" = automated suites run against the **live** database (inside rolled-back transactions) plus HTTP smoke tests of deployed Edge Functions. No full on-device UI run was possible in this environment, so nothing is marked WORKING on UI evidence alone.
+
+| Feature | Frontend | Backend | Integration | Test Result |
+|---|---|---|---|---|
+| Dashboard | NOT TESTED (existing screen still uses legacy services; typed client `newMfgBackendService.dashboard()` added) | WORKING (`new_manufacturer_dashboard`) | NOT IMPLEMENTED (screen not rewired) | Backend: PASS (mig04 suite 41/41, shadow; 40/41 live, 1 live-data assertion relaxed) |
+| 8-stage workflow | NOT TESTED | PARTIALLY WORKING (stage RPCs exist; no single stage-orchestrator view) | NOT IMPLEMENTED | NOT TESTED |
+| Out-of-stock | NOT TESTED | WORKING (inventory derived only from QC-approved stock) | NOT IMPLEMENTED | PASS (mig03/04 suites) |
+| Procurement (chat→quote→PO→payment/credit) | NOT TESTED | WORKING for DB; PARTIALLY WORKING for Razorpay (functions deployed, **keys missing**) | PARTIALLY WORKING (`newSupplierPaymentService` routed to `new-b2b-payments`) | Mig01 suite 52/52 live; Razorpay happy path NOT TESTED (no keys) |
+| Receiving | NOT TESTED (no receiving screen wired) | WORKING (partial delivery, accepted qty only, no auto-RECEIVED) | NOT IMPLEMENTED | Mig02 suite 39/39 live |
+| Raw inventory | NOT TESTED | WORKING (append-only ledger, no negative stock, lot traceability) | NOT IMPLEMENTED | Mig02 39/39 live |
+| Recipes | Recipe Version UI removed; screens still on legacy mock-based service → PARTIALLY WORKING | WORKING (manufacturer enters, admin approves, not own; immutable snapshots) | NOT IMPLEMENTED | Mig03 55/55 live. Recipes for 56 products must be entered by manufacturers (none invented) |
+| Production verification | NOT TESTED | WORKING (unique batch id, atomic FIFO consume) | NOT IMPLEMENTED | Mig03 55/55 live |
+| Preservation / FIFO | NOT TESTED | WORKING (expired lots skipped, recalled batches excluded; food safety over FIFO) | NOT IMPLEMENTED | Mig03/04 suites |
+| QC | NOT TESTED | WORKING (APPROVED / REJECTED / NEEDS_REVIEW) | NOT IMPLEMENTED | Mig03 55/55 live |
+| Finished goods → customer inventory | n/a | WORKING (only QC-approved stock; customer order FIFO allocation triggers) | PARTIALLY WORKING (customer E2E scripts still call the disabled `new_manufacturer_set_stock`) | Mig03/04 suites incl. outlet/customer pool sharing |
+| Unified chat | NOT TESTED (duplicate chat services NOT yet consolidated) | WORKING (`new_chat_*`, unread counts) | NOT IMPLEMENTED | Mig01 52/52 live |
+| Notebook digitization | NOT TESTED | PARTIALLY WORKING (3 inputs, validation, flagging, verify, dedupe all WORKING; **OCR needs GEMINI_API_KEY**; Excel export not verified) | PARTIALLY WORKING (`new-notebook-tools` deployed) | HTTP smoke PASS (auth, 503 OCR_NOT_CONFIGURED, bad-PDF rejected); OCR extraction NOT TESTED |
+| Forecasting | NOT TESTED | WORKING for readiness (explicit "Insufficient historical data") | NOT IMPLEMENTED | PASS in mig04 suite |
+| MRP | NOT TESTED | WORKING | NOT IMPLEMENTED | PASS in mig04 suite |
+| Taste complaint intelligence | NOT TESTED | WORKING (batch-linked, insufficient-data flag) | NOT IMPLEMENTED | PASS in mig04 suite |
+| Cost simulator | NOT TESTED | WORKING (no invented prices; margin = (SP−COGS)/SP×100) | NOT IMPLEMENTED | PASS in mig04 suite |
+| Outlets | NOT TESTED | WORKING (shared FIFO pool, restore on cancel) | NOT IMPLEMENTED | PASS in mig04 suite |
+| Purchase orders | NOT TESTED | WORKING | PARTIALLY WORKING | Mig01 52/52 |
+| Live delivery | NOT TESTED | PARTIALLY WORKING (status-based only; **no GPS claimed**; no carrier integration) | NOT IMPLEMENTED (`new-deliveries` function does not exist) | NOT TESTED |
+| Open requests | NOT TESTED (service still localStorage-based) | WORKING (open→offers_received→accepted→PO) | NOT IMPLEMENTED | Mig01 52/52 |
+| Reports | NOT IMPLEMENTED | NOT IMPLEMENTED (no report/export RPCs beyond the data RPCs) | NOT IMPLEMENTED | NOT TESTED |
+| Governance | NOT TESTED | WORKING (no self-approval, document expiry admin-only, alerts) | NOT IMPLEMENTED | PASS in mig03/04 suites |
+| Profile / settings | NOT TESTED | PARTIALLY WORKING (existing Phase 1 profile data) | Existing | Phase 1 suites |
+
+## Not done / blockers (stated plainly)
+1. **Frontend rewiring is largely NOT done.** Added `services/newMfgBackendService.ts` (typed RPC client) and removed the Recipe Version UI; the existing screens and ~10 legacy services (recipes from mock data, open requests in localStorage, duplicate chat services) are not yet migrated. Duplicate chat consolidation not done.
+2. **Missing credentials:** `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `GEMINI_API_KEY`. Functions return honest 503s; no payment is faked.
+3. **`new-razorpay-webhook` B2B branch is committed but not redeployed live.**
+4. Edge Functions referenced by the frontend but not existing: `new-procurement`, `new-preservation`, `new-deliveries`, `new-business-chat`, `new-supplier-hub`.
+5. `new_manufacturer_set_stock` is intentionally disabled; customer E2E scripts need re-seeding through the QC pipeline.
+6. No `pg_cron` job for `new_expire_finished_stock`.
+7. `.env.example`, CI and deploy config still point at the unreachable old project (user said "leave it for now").
+8. No end-to-end committed-data lifecycle run via HTTP; the lifecycle is covered by four live rolled-back DB suites (01–04) that exercise each hand-off.
+9. Security advisors: 13 trigger functions had EXECUTE revoked (migration 05; suite 01 re-run 52/52). Remaining WARNs are pre-existing customer-module SECURITY DEFINER RPCs (intentionally authenticated-callable) and leaked-password protection (dashboard setting).
