@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import {
   Pressable,
   ScrollView,
@@ -7,7 +7,10 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { supabase } from '@/lib/supabase';
+import { newMfgBackend } from '@/services/newMfgBackendService';
+import type { NotebookDigitizationRecord } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import { Burgundy, Fonts, Radii, StatusTone, WebGlassStyle } from '@/constants/theme';
 import { BurgundyCanvas } from '@/components/common/BurgundyCanvas';
@@ -41,7 +44,40 @@ export default function ManufacturerDemandForecastingScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const showToast = useAppStore((s) => s.showToast);
-  const digitizedNotebooks = useAppStore((s) => s.digitizedNotebooks);
+  // Only server-VERIFIED sales feed the forecast. Unverified/local notebook rows are never used.
+  const [digitizedNotebooks, setDigitizedNotebooks] = useState<NotebookDigitizationRecord[]>([]);
+  const [readiness, setReadiness] = useState<any[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const loadVerified = useCallback(async () => {
+    if (!supabase) { setLoadError('Backend not configured.'); return; }
+    const { data, error } = await supabase
+      .from('new_sales_records')
+      .select('id, serial_no, sale_date, month_key, product_name, quantity, unit, unit_price, total_amount, customer_name, remarks, confidence, verified_at')
+      .eq('status', 'VERIFIED')
+      .order('sale_date', { ascending: true })
+      .limit(5000);
+    if (error) { setLoadError(error.message); return; }
+    setLoadError(null);
+    const rows = data ?? [];
+    if (rows.length === 0) { setDigitizedNotebooks([]); } else {
+      const entries = rows.map((r: any) => ({
+        id: r.id, serialNo: r.serial_no ?? '', date: r.sale_date ?? '', month: r.month_key ?? '',
+        productName: r.product_name, quantity: Number(r.quantity), unit: r.unit, unitPrice: Number(r.unit_price),
+        totalAmount: Number(r.total_amount), customerName: r.customer_name ?? '', remarks: r.remarks ?? '',
+        confidence: r.confidence, extractionStatus: 'Verified' as const,
+      }));
+      setDigitizedNotebooks([{
+        id: 'server-verified-sales', title: 'Verified sales records (server)', sourceFileName: 'new_sales_records',
+        mimeType: 'application/json', detectedColumns: [], entries,
+        calculatedTotalQty: entries.reduce((a, e) => a + e.quantity, 0),
+        calculatedTotalSales: entries.reduce((a, e) => a + e.totalAmount, 0),
+        confirmedBy: 'Manufacturer', createdAt: rows[rows.length - 1].verified_at ?? new Date().toISOString(),
+        approvalStatus: 'Approved', approvedBy: 'Manufacturer verification', approvedAt: rows[rows.length - 1].verified_at ?? undefined,
+      } as NotebookDigitizationRecord]);
+    }
+    try { setReadiness((await newMfgBackend.forecastReadiness(3)) ?? []); } catch (e: any) { setLoadError(e?.message ?? 'Readiness check failed'); }
+  }, []);
+  useFocusEffect(useCallback(() => { void loadVerified(); }, [loadVerified]));
   const customerOrders = useAppStore((s) => s.customerOrders);
   const customerProducts = useAppStore((s) => s.customerProducts);
   const pickleRecipes = useAppStore((s) => s.pickleRecipes);
@@ -52,9 +88,6 @@ export default function ManufacturerDemandForecastingScreen() {
   const supplierOrders = useAppStore((s) => s.supplierOrders);
   const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
 
-  const updateNotebookApprovalStatus = useAppStore(
-    (s) => s.updateNotebookApprovalStatus
-  );
   const prefillBatchDraftFromForecast = useAppStore(
     (s) => s.prefillBatchDraftFromForecast
   );
@@ -285,11 +318,12 @@ export default function ManufacturerDemandForecastingScreen() {
             </View>
           ))}
 
-          {digitizedNotebooks.length === 0 ? (
+          {loadError ? <Text style={styles.sourceMeta}>{loadError}</Text> : null}
+          {readiness.length === 0 ? (
             <View style={styles.emptyBox}>
-              <Text style={styles.emptyTitle}>{t('manufacturer.notebookOcr.noImportedYet')}</Text>
+              <Text style={styles.emptyTitle}>Insufficient historical data</Text>
               <Text style={styles.emptySub}>
-                {t('manufacturer.notebookOcr.subtitle')}
+                No verified sales records yet. Digitize your sales notebook and verify the rows; unverified rows are never used for forecasting.
               </Text>
               <Button
                 title={t('manufacturer.profile.notebookOcr')}
@@ -298,74 +332,30 @@ export default function ManufacturerDemandForecastingScreen() {
                 onPress={() => router.push('/manufacturer/tools/notebook-digitization' as any)}
                 style={{ marginTop: 8 }}
               />
+              <Button
+                title="Verify pending rows"
+                variant="secondary"
+                compact
+                onPress={() => router.push('/manufacturer/newSalesVerification' as any)}
+                style={{ marginTop: 8 }}
+              />
             </View>
           ) : (
             <View style={{ gap: 8 }}>
-              {digitizedNotebooks.map((nb) => {
-                const status = nb.approvalStatus || 'Pending Approval';
-                const tone: StatusTone =
-                  status === 'Approved' ? 'green' : status === 'Rejected' ? 'red' : 'amber';
-                const latestHistory = nb.approvalHistory?.[0];
-                return (
-                  <View key={nb.id} style={styles.sourceCard}>
-                    <View style={styles.sourceHead}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.sourceTitle}>{nb.title}</Text>
-                        <Text style={styles.sourceMeta}>
-                          Source: {nb.sourceFileName} · {nb.entries.length} rows · ₹
-                          {nb.calculatedTotalSales.toLocaleString('en-IN')}
-                        </Text>
-                        <Text style={styles.sourceMeta}>
-                          Confirmed by {nb.confirmedBy || 'Manufacturer'} ({nb.createdAt.slice(0, 10)})
-                          {nb.approvedBy
-                            ? ` · Approved by ${nb.approvedBy} (${(nb.approvedAt || nb.createdAt).slice(0, 10)})`
-                            : ''}
-                        </Text>
-                        {latestHistory && (
-                          <Text style={styles.historyTrace}>
-                            History ({nb.approvalHistory?.length ?? 1}): {latestHistory.status} by{' '}
-                            {latestHistory.actorName} — {latestHistory.note}
-                          </Text>
-                        )}
-                      </View>
-                      <StatusBadge label={translateStatus(status)} tone={tone} />
+              {readiness.map((r) => (
+                <View key={r.productName} style={styles.sourceCard}>
+                  <View style={styles.sourceHead}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.sourceTitle}>{r.productName}</Text>
+                      <Text style={styles.sourceMeta}>
+                        {r.months} month(s) · {r.records} verified record(s)
+                      </Text>
+                      <Text style={styles.sourceMeta}>{r.message}</Text>
                     </View>
-
-                    <View style={styles.sourceActions}>
-                      {status !== 'Approved' && (
-                        <Button
-                          title={t('actions.approve')}
-                          variant="primary"
-                          compact
-                          onPress={() => updateNotebookApprovalStatus(nb.id, 'Approved')}
-                        />
-                      )}
-                      {status === 'Approved' && (
-                        <Button
-                          title={t('actions.reset')}
-                          variant="secondary"
-                          compact
-                          onPress={() =>
-                            updateNotebookApprovalStatus(
-                              nb.id,
-                              'Pending Approval',
-                              'Approval revoked by manufacturer; excluded from active forecast'
-                            )
-                          }
-                        />
-                      )}
-                      {status !== 'Rejected' && (
-                        <Button
-                          title={t('actions.reject')}
-                          variant="ghost"
-                          compact
-                          onPress={() => updateNotebookApprovalStatus(nb.id, 'Rejected')}
-                        />
-                      )}
-                    </View>
+                    <StatusBadge label={r.sufficient ? 'Enough history' : 'Insufficient data'} tone={r.sufficient ? 'green' : 'amber'} />
                   </View>
-                );
-              })}
+                </View>
+              ))}
             </View>
           )}
         </View>

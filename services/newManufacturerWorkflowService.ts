@@ -3,6 +3,7 @@ import { fetchManufacturerAnalyticsDashboard } from './newManufacturerAnalyticsS
 import { newBatchService } from './newBatchService';
 import { newPhase1InventoryService } from './newPhase1InventoryService';
 import { newSupplierHubService } from './newSupplierHubService';
+import { newMfgBackend } from './newMfgBackendService';
 import {
   computeManufacturerWorkflowState,
   ManufacturerWorkflowOverview,
@@ -33,34 +34,18 @@ export async function fetchManufacturerWorkflowOverview(): Promise<ManufacturerW
       newSupplierHubService.getManufacturerRequirements().catch(() => null),
     ]);
 
-    let userBatches: any[] = [];
-    let userPreservations: any[] = [];
-    let userFinishedLots: any[] = [];
+    // Real figures from the new backend (no legacy tables, no invented numbers).
+    const dash: Record<string, any> = await newMfgBackend.dashboard().catch(() => ({}));
+    const dashBatches: Record<string, number> = dash.batches ?? {};
+    const userBatches: any[] = [];
+    const userPreservations: any[] = [];
     let catalogAvailableCount = 0;
-    let catalogTotalCount = 56;
-
+    let catalogTotalCount = 0;
     if (supabase) {
-      const { data: userRes } = await supabase.auth.getUser();
-      const uid = userRes.user?.id;
-      if (uid) {
-        const [bRes, pRes, fRes, cRes] = await Promise.all([
-          supabase.from('production_batches').select('id, status, target_kg, actual_kg').eq('owner_id', uid),
-          supabase.from('new_preservation_records').select('id, batch_id, maturation_status').eq('manufacturer_id', uid),
-          supabase
-            .from('finished_inventory_lots')
-            .select('id, accepted_jars, sold_jars, reserved_jars')
-            .eq('owner_id', uid),
-          supabase.from('customer_products').select('id, is_available, manual_out_of_stock'),
-        ]);
-        userBatches = Array.isArray(bRes.data) ? bRes.data : [];
-        userPreservations = Array.isArray(pRes.data) ? pRes.data : [];
-        userFinishedLots = Array.isArray(fRes.data) ? fRes.data : [];
-        if (Array.isArray(cRes.data) && cRes.data.length > 0) {
-          catalogTotalCount = cRes.data.length;
-          catalogAvailableCount = cRes.data.filter(
-            (p: any) => p.is_available !== false && !p.manual_out_of_stock
-          ).length;
-        }
+      const { data: cData } = await supabase.from('customer_products').select('id, is_available, manual_out_of_stock');
+      if (Array.isArray(cData) && cData.length > 0) {
+        catalogTotalCount = cData.length;
+        catalogAvailableCount = cData.filter((p: any) => p.is_available !== false && !p.manual_out_of_stock).length;
       }
     }
 
@@ -79,38 +64,14 @@ export async function fetchManufacturerWorkflowOverview(): Promise<ManufacturerW
       return st === 'RECEIVED' || st === 'COMPLETED' || Number(o.acceptedQuantity ?? 0) > 0;
     }).length;
 
-    // Classify production batches cleanly
-    let activeBatchesCount = 0;
-    let completedBatchesCount = 0;
-    let preservingCount = 0;
-    let readyForQaCount = 0;
-    let releasedCount = 0;
-    let plannedKg = 0;
-    let actualKg = 0;
-
-    for (const b of userBatches) {
-      const st = String(b.status || '').toUpperCase();
-      plannedKg += Number(b.target_kg || 0);
-      actualKg += Number(b.actual_kg || 0);
-      if (st === 'RELEASED') releasedCount += 1;
-      else if (st === 'READY_FOR_QA') readyForQaCount += 1;
-      else if (st === 'PRESERVING') preservingCount += 1;
-      else if (st === 'PRODUCTION COMPLETED' || st === 'COMPLETED') completedBatchesCount += 1;
-      else activeBatchesCount += 1;
-    }
-
-    // Also include standalone preservation records in progress
-    const activePresRecords = userPreservations.filter(
-      (p) => String(p.maturation_status || '') === 'In Progress'
-    ).length;
-    preservingCount = Math.max(preservingCount, activePresRecords);
-
-    const finishedSaleableJars = userFinishedLots.reduce(
-      (sum, l) =>
-        sum +
-        Math.max(0, Number(l.accepted_jars ?? 0) - Number(l.sold_jars ?? 0) - Number(l.reserved_jars ?? 0)),
-      0
-    );
+    const activeBatchesCount = Number(dashBatches.IN_PRODUCTION ?? 0);
+    const preservingCount = Number(dashBatches.MATURING ?? 0);
+    const readyForQaCount = Number(dash.qcPending ?? 0);
+    const releasedCount = Number(dashBatches.QC_APPROVED ?? 0);
+    const completedBatchesCount = readyForQaCount + releasedCount + Number(dashBatches.QC_REJECTED ?? 0);
+    const plannedKg = 0;
+    const actualKg = 0;
+    const finishedSaleableJars = Number(dash.sellableJars ?? 0);
 
     const rawAvailableKg = kpis?.rawInventory.availableKg ?? 0;
     const rawReservedKg = kpis?.rawInventory.reservedKg ?? 0;
@@ -119,7 +80,7 @@ export async function fetchManufacturerWorkflowOverview(): Promise<ManufacturerW
       analyticsRes?.ok && analyticsRes.dashboard
         ? analyticsRes.dashboard.rawInventory.rows.length
         : 0;
-    const finishedSaleableKg = kpis?.finishedGoods.saleableStockKg ?? Number((finishedSaleableJars * 0.5).toFixed(1));
+    const finishedSaleableKg = kpis?.finishedGoods.saleableStockKg ?? 0;
 
     return computeManufacturerWorkflowState(
       {

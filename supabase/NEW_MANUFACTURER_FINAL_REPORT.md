@@ -5,7 +5,7 @@ Live project: `evinazsokefuaxxgrmob` (the only reachable one). Branch `claude/pr
 
 | Feature | Frontend | Backend | Integration | Test Result |
 |---|---|---|---|---|
-| Dashboard | NOT TESTED (existing screen still uses legacy services; typed client `newMfgBackendService.dashboard()` added) | WORKING (`new_manufacturer_dashboard`) | NOT IMPLEMENTED (screen not rewired) | Backend: PASS (mig04 suite 41/41, shadow; 40/41 live, 1 live-data assertion relaxed) |
+| Dashboard | PARTIALLY WORKING (Home 'Needs Attention' + workflow metrics read `new_manufacturer_dashboard`; legacy analytics service still feeds raw-stock KPIs) | WORKING (`new_manufacturer_dashboard`) | PARTIALLY WORKING (typecheck only; no UI run) | Backend: PASS (mig04 suite 41/41 shadow; 40/41 live, 1 live-data assertion relaxed). UI: NOT TESTED |
 | 8-stage workflow | NOT TESTED | PARTIALLY WORKING (stage RPCs exist; no single stage-orchestrator view) | NOT IMPLEMENTED | NOT TESTED |
 | Out-of-stock | NOT TESTED | WORKING (inventory derived only from QC-approved stock) | NOT IMPLEMENTED | PASS (mig03/04 suites) |
 | Procurement (chat→quote→PO→payment/credit) | NOT TESTED | WORKING for DB; PARTIALLY WORKING for Razorpay (functions deployed, **keys missing**) | PARTIALLY WORKING (`newSupplierPaymentService` routed to `new-b2b-payments`) | Mig01 suite 52/52 live; Razorpay happy path NOT TESTED (no keys) |
@@ -18,7 +18,7 @@ Live project: `evinazsokefuaxxgrmob` (the only reachable one). Branch `claude/pr
 | Finished goods → customer inventory | PARTIALLY WORKING (inventory tab and explore-stock screen count only `new_finished_batch_stock` ELIGIBLE, unexpired) | WORKING (only QC-approved stock; FIFO triggers) | PARTIALLY WORKING (customer E2E scripts still call disabled `new_manufacturer_set_stock`) | Mig03/04 suites; customer cannot read stock tables (HTTP check) |
 | Unified chat | PARTIALLY WORKING (all chat screens already wrap one `NewBusinessChatWorkspace`; duplicate localStorage `newManufacturerChatService` deleted; Chat-tab unread badge added) | WORKING (`new_chat_*`, unread counts, read receipts) | PARTIALLY WORKING (service uses direct RLS tables because Edge Function `new-business-chat` does not exist; marks read via `new_chat_mark_read`) | Mig01 52/52 live; UI NOT TESTED |
 | Notebook digitization | PARTIALLY WORKING (3 inputs camera/image/PDF; save now stores rows in `new_sales_records` with server-side flagging; clean rows verified, flagged rows go to new verification screen; demo sample ledger never stored; Excel export is the existing client-side service, NOT TESTED) | PARTIALLY WORKING (OCR needs `GEMINI_API_KEY`) | PARTIALLY WORKING | Mig04 suite + `new-notebook-tools` HTTP smoke PASS; OCR and UI NOT TESTED |
-| Forecasting | NOT TESTED | WORKING for readiness (explicit "Insufficient historical data") | NOT IMPLEMENTED | PASS in mig04 suite |
+| Forecasting | PARTIALLY WORKING (screen now uses only VERIFIED `new_sales_records`, shows per-product readiness / "Insufficient historical data"; engine unchanged) | WORKING for readiness | PARTIALLY WORKING (typecheck only) | Backend PASS in mig04 suite. UI: NOT TESTED |
 | MRP | NOT TESTED | WORKING | NOT IMPLEMENTED | PASS in mig04 suite |
 | Taste complaint intelligence | NOT TESTED | WORKING (batch-linked, insufficient-data flag) | NOT IMPLEMENTED | PASS in mig04 suite |
 | Cost simulator | PARTIALLY WORKING (invented default ingredient prices/expenses removed; new "Cost a real batch" panel uses `new_cost_calculate`; simulator no longer creates batches or changes prices) | WORKING (no invented prices; margin = (SP−COGS)/SP×100) | PARTIALLY WORKING | Mig04 suite PASS; screen NOT TESTED |
@@ -31,7 +31,7 @@ Live project: `evinazsokefuaxxgrmob` (the only reachable one). Branch `claude/pr
 | Profile / settings | NOT TESTED | PARTIALLY WORKING (existing Phase 1 profile data) | Existing | Phase 1 suites |
 
 ## Not done / blockers (stated plainly)
-1. **Frontend rewiring is partial.** Done: open requests, recipe library/details, production start, chat unread/read, receiving/raw inventory service, QC screen, finished-stock views, Recipe Version UI removal. Still on legacy services: dashboard, out-of-stock management, production management list, preservation, forecast, MRP, outlets, taste, reports screens; legacy mock `newRecipeService` is kept only because old unit tests import it. No screen was exercised in a running UI.
+1. **Frontend rewiring is partial.** Done: open requests, recipe library/details, production start, chat unread/read, receiving/raw inventory service, QC screen, finished-stock views, Recipe Version UI removal. Also done: forecast source + Home alerts. Still on legacy services: out-of-stock management, production management list, preservation, MRP, outlets, taste, reports screens; legacy mock `newRecipeService` is kept only because old unit tests import it. No screen was exercised in a running UI.
 2. **Missing credentials:** `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `GEMINI_API_KEY`. Functions return honest 503s; no payment is faked.
 3. **`new-razorpay-webhook` B2B branch is committed but not redeployed live.**
 4. Edge Functions referenced by the frontend but not existing: `new-procurement`, `new-preservation`, `new-deliveries`, `new-business-chat`, `new-supplier-hub`.
