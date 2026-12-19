@@ -317,11 +317,6 @@ interface AppState {
   addTasteInternalNote: (id: string, author: string, note: string) => void;
 
   // Supplier actions
-  submitQuotationOffer: (id: string, offeredPricePerKg: number, deliveryCharge: number, paymentTerms: string, isDraft?: boolean) => void;
-  declineQuotation: (id: string) => void;
-  createInvoice: (buyerName: string, poId: string, amount: number) => InvoiceRecord;
-  markInvoicePaid: (invoiceId: string) => void;
-  addQualityRecord: (ingredientName: string, lotId: string, notes: string) => void;
 
   // Manufacturer actions
   setActivePlantStaff: (staffId: string) => void;
@@ -455,29 +450,6 @@ interface AppState {
     forecastSummaryNote: string;
   }) => { ok: boolean; error?: string };
   updateComplaintSeverity: (id: string, severity: ManufacturerComplaint['severity'], category?: string) => void;
-  loadRegisteredFpos: () => Promise<RegisteredFpoRecord[]>;
-  evaluateAndSaveProcurementRequest: (
-    req: Omit<ProcurementRequirement, 'status'> & { status?: ProcurementRequirement['status'] }
-  ) => Promise<{ ok: boolean; results: FpoRankingResult[]; dispatchedCount?: number; error?: string }>;
-  removeProcurementRequest: (requestId: string) => Promise<{ ok: boolean; error?: string }>;
-  requestFpoQuoteAction: (params: {
-    request: ProcurementRequirement;
-    ranking: FpoRankingResult;
-    packaging: string;
-    note: string;
-  }) => Promise<{ ok: boolean; error?: string }>;
-  issueFpoPurchaseOrderAction: (params: {
-    request: ProcurementRequirement;
-    ranking: FpoRankingResult;
-    quantity: number;
-    deliveryCharge?: number;
-    paymentTerms?: string;
-  }) => Promise<{ ok: boolean; order?: SupplierOrder; error?: string }>;
-  issueSplitFpoPurchaseOrdersAction: (params: {
-    request: ProcurementRequirement;
-    plan: SplitAllocationPlan;
-    paymentTerms?: string;
-  }) => Promise<{ ok: boolean; orders?: SupplierOrder[]; error?: string }>;
 
   // Two-Way Marketplace actions
   loadMarketplaceData: () => Promise<void>;
@@ -487,45 +459,6 @@ interface AppState {
       'id' | 'fpoId' | 'fpoName' | 'reservedQuantity' | 'status' | 'createdAt' | 'updatedAt'
     > & { id?: string; fallbackImage?: string }
   ) => Promise<{ ok: boolean; listing?: FpoProductListing; notifiedCount: number; error?: string }>;
-  respondToIncomingRequestAction: (params: {
-    recipientId: string;
-    action: 'QUOTE' | 'ACCEPT' | 'DECLINE' | 'DRAFT';
-    quotedPrice?: number;
-    deliveryCharge?: number;
-    paymentTerms?: string;
-    note?: string;
-  }) => Promise<{ ok: boolean; quote?: FpoMarketplaceQuote; error?: string }>;
-  markIncomingRequestViewedAction: (recipientId: string) => Promise<void>;
-  respondToListingQuoteAction: (params: {
-    quoteId: string;
-    action: 'QUOTE' | 'ACCEPT' | 'DECLINE';
-    quotedPrice?: number;
-    deliveryCharge?: number;
-    paymentTerms?: string;
-    note?: string;
-  }) => Promise<{ ok: boolean; quote?: FpoMarketplaceQuote; error?: string }>;
-  requestSupplyFromListingAction: (params: {
-    listing: FpoProductListing;
-    quantity: number;
-    targetPrice: number;
-    deliveryBy: string;
-    paymentTerms?: string;
-    notes?: string;
-    requestId?: string;
-  }) => Promise<{ ok: boolean; quote?: FpoMarketplaceQuote; error?: string }>;
-  createPoFromListingAction: (params: {
-    listing: FpoProductListing;
-    quantity: number;
-    deliveryBy: string;
-    deliveryAddress: string;
-    deliveryCharge?: number;
-    paymentTerms?: string;
-    requestId?: string;
-  }) => Promise<{ ok: boolean; order?: SupplierOrder; error?: string }>;
-  advanceMarketplacePoStatusAction: (
-    orderId: string,
-    nextStatus: 'CONFIRMED' | 'PREPARING' | 'DISPATCHED' | 'COMPLETED'
-  ) => Promise<void>;
 
   // Slow Stock & Redistribution actions
   addWholesaleShop: (shop: Omit<WholesaleShopProspect, 'id' | 'contactHistory'>) => WholesaleShopProspect;
@@ -1511,97 +1444,6 @@ export const useAppStore = create<AppState>()(
           }),
           toastMessage: 'Internal QA note recorded',
         });
-      },
-
-      submitQuotationOffer: (id, offeredPricePerKg, deliveryCharge, paymentTerms, isDraft = false) => {
-        let updatedQ: QuotationRequest | undefined;
-        set({
-          quotations: get().quotations.map((q) => {
-            if (q.id !== id) return q;
-            updatedQ = {
-              ...q,
-              offeredPricePerKg,
-              deliveryCharge,
-              paymentTerms,
-              status: isDraft ? 'DRAFT' : 'SUBMITTED',
-              timeRemaining: isDraft ? 'Draft saved' : 'Submitted',
-            };
-            return updatedQ;
-          }),
-          toastMessage: isDraft ? 'Quotation draft saved' : `Quotation ${id} submitted`,
-        });
-        if (updatedQ) {
-          b2bSupabaseRepository.updateQuotation(updatedQ).catch(() => {});
-        }
-      },
-
-      declineQuotation: (id) => {
-        let updatedQ: QuotationRequest | undefined;
-        set({
-          quotations: get().quotations.map((q) => {
-            if (q.id !== id) return q;
-            updatedQ = { ...q, status: 'DECLINED' };
-            return updatedQ;
-          }),
-          toastMessage: `Quotation ${id} declined`,
-        });
-        if (updatedQ) {
-          b2bSupabaseRepository.updateQuotation(updatedQ).catch(() => {});
-        }
-      },
-
-      createInvoice: (buyerName, poId, amount) => {
-        const inv: InvoiceRecord = {
-          id: `INV-2026-${Math.floor(18 + Math.random() * 80)}`,
-          buyerName,
-          poId,
-          amount,
-          dueLabel: 'Due 30 Jun',
-          status: 'Pending',
-          issuedDate: '16 Jun 2026',
-          gstin: '36AABCS1429B1Z5',
-        };
-        set({
-          invoices: [inv, ...get().invoices],
-          toastMessage: `Invoice ${inv.id} generated`,
-        });
-        b2bSupabaseRepository.upsertInvoice(inv).catch(() => {});
-        return inv;
-      },
-
-      markInvoicePaid: (invoiceId) => {
-        let updatedInv: InvoiceRecord | undefined;
-        set({
-          invoices: get().invoices.map((inv) => {
-            if (inv.id !== invoiceId) return inv;
-            updatedInv = { ...inv, status: 'Paid', dueLabel: 'Paid 16 Jun' };
-            return updatedInv;
-          }),
-          toastMessage: `Invoice ${invoiceId} marked as Paid`,
-        });
-        if (updatedInv) b2bSupabaseRepository.upsertInvoice(updatedInv).catch(() => {});
-      },
-
-      addQualityRecord: (ingredientName, lotId, notes) => {
-        const rec: QualityRecord = {
-          id: `QC-2026-${Math.floor(100 + Math.random() * 899)}`,
-          ingredientName,
-          lotId,
-          origin: 'Chittoor, Andhra Pradesh',
-          inspectionDate: '16 Jun 2026',
-          moisturePct: '78.9%',
-          gradeResult: 'Grade A · Verified',
-          certificateNo: `FPO-QC-AP-${Math.floor(1000 + Math.random() * 9000)}`,
-          status: 'ACCEPTED',
-          image: IMAGES.mango,
-          inspector: 'R. Venkata Rao (FPO QA Lead)',
-          notes,
-        };
-        set({
-          qualityRecords: [rec, ...get().qualityRecords],
-          toastMessage: `Quality record ${rec.certificateNo} saved`,
-        });
-        b2bSupabaseRepository.upsertQualityRecord(rec).catch(() => {});
       },
 
       createProductionBatch: (productName, recipeVersion, targetKg, operator, options) => {
@@ -3704,333 +3546,22 @@ export const useAppStore = create<AppState>()(
         b2bSupabaseRepository.updateComplaintSeverity(id, severity, category).catch(() => {});
       },
 
-      loadRegisteredFpos: async () => {
-        set({ fpoLoading: true, fpoDataError: null });
-        const res = await b2bSupabaseRepository.fetchRegisteredFposForProcurement();
-        set({
-          registeredFpos: res.fpos,
-          fpoDataError: res.error ?? null,
-          fpoMigrationPending: Boolean(res.migrationPending),
-          fpoLoading: false,
-        });
-        // Re-evaluate existing procurement requests with fresh Supabase FPO data
-        const reqs = get().procurementRequests;
-        if (reqs.length > 0 && res.fpos.length > 0) {
-          const nextMap: Record<string, FpoRankingResult[]> = { ...get().fpoRankingsByRequest };
-          for (const req of reqs) {
-            nextMap[req.id] = evaluateFposForRequirement(req, res.fpos);
-          }
-          set({ fpoRankingsByRequest: nextMap });
-        }
-        return res.fpos;
-      },
-
-      evaluateAndSaveProcurementRequest: async (input) => {
-        const validation = validateProcurementRequirementInput(input);
-        if (!validation.valid) {
-          return { ok: false, results: [], dispatchedCount: 0, error: validation.error };
-        }
-
-        const manufacturerId = input.manufacturerId ?? get().customerUser?.id;
-        if (!manufacturerId) {
-          return {
-            ok: false,
-            results: [],
-            dispatchedCount: 0,
-            error: 'Authenticated manufacturer session is required to submit a procurement request.',
-          };
-        }
-
-        if (!b2bSupabaseRepository.isConfigured()) {
-          return {
-            ok: false,
-            results: [],
-            dispatchedCount: 0,
-            error: 'Supabase connection is not configured. Cannot persist procurement request.',
-          };
-        }
-
-        set({ fpoLoading: true, fpoDataError: null });
-        const fetched = await b2bSupabaseRepository.fetchRegisteredFposForProcurement();
-        if (fetched.error) {
-          set({
-            fpoLoading: false,
-            fpoDataError: fetched.error,
-            fpoMigrationPending: Boolean(fetched.migrationPending),
-          });
-          return {
-            ok: false,
-            results: [],
-            dispatchedCount: 0,
-            error: `Unable to load registered FPOs from Supabase: ${fetched.error}`,
-          };
-        }
-
-        const fpos = fetched.fpos;
-        set({
-          registeredFpos: fpos,
-          fpoMigrationPending: Boolean(fetched.migrationPending),
-        });
-
-        const prevReqs = get().procurementRequests;
-        const prevRankings = get().fpoRankingsByRequest;
-        const manufacturerName =
-          get().manufacturerProfile?.companyName ||
-          get().customerUser?.fullName ||
-          'Manufacturer';
-
-        const nowIso = new Date().toISOString();
-        const req: ProcurementRequirement = {
-          ...input,
-          manufacturerId,
-          status: input.status ?? 'EVALUATED',
-          createdAt: input.createdAt ?? nowIso,
-          updatedAt: nowIso,
-        };
-
-        const results = evaluateFposForRequirement(req, fpos);
-
-        // Step 1: Persist procurement_requests in Supabase first (never local-only)
-        const saveReq = await b2bSupabaseRepository.saveProcurementRequest(req, manufacturerName);
-        if (!saveReq.ok) {
-          set({
-            fpoLoading: false,
-            fpoDataError: saveReq.error ?? 'Unable to save procurement request',
-          });
-          return {
-            ok: false,
-            results,
-            dispatchedCount: 0,
-            error: saveReq.error ?? 'Unable to save procurement request in Supabase.',
-          };
-        }
-
-        // Step 2: Persist fpo_ranking_results in Supabase
-        const saveRanks = await b2bSupabaseRepository.saveFpoRankingResults(req.id, results);
-        if (!saveRanks.ok) {
-          set({
-            fpoLoading: false,
-            fpoDataError: saveRanks.error ?? 'Unable to save FPO ranking results',
-          });
-          return {
-            ok: false,
-            results,
-            dispatchedCount: 0,
-            error: saveRanks.error ?? 'Saved request, but failed to persist FPO ranking results.',
-          };
-        }
-
-        // Step 3: Atomically dispatch to matched eligible & partially eligible suppliers + notify them
-        const dispatchRes = await b2bSupabaseRepository.dispatchProcurementRequestToFpos(
-          req.id,
-          results
-        );
-        if (dispatchRes.migrationPending) {
-          set({ marketplaceMigrationPending: true });
-        }
-        if (dispatchRes.error) {
-          set({
-            fpoLoading: false,
-            fpoDataError: dispatchRes.error,
-          });
-          return {
-            ok: false,
-            results,
-            dispatchedCount: 0,
-            error: `Saved request, but failed to dispatch and notify matching FPOs: ${dispatchRes.error}`,
-          };
-        }
-
-        const dispatchedCount = dispatchRes.dispatchedCount;
-        const exists = prevReqs.some((r) => r.id === req.id);
-        const nextReqs = exists
-          ? prevReqs.map((r) => (r.id === req.id ? req : r))
-          : [req, ...prevReqs];
-
-        set({
-          procurementRequests: nextReqs,
-          fpoRankingsByRequest: {
-            ...prevRankings,
-            [req.id]: results,
-          },
-          fpoLoading: false,
-          fpoDataError: null,
-          toastMessage:
-            dispatchedCount > 0
-              ? `Saved & dispatched to ${dispatchedCount} matching FPO${dispatchedCount === 1 ? '' : 's'} (out of ${results.length} evaluated)`
-              : `Saved requirement · 0 eligible FPOs currently match ${req.rawMaterial}`,
-        });
-
-        get().loadMarketplaceData().catch(() => {});
-        return { ok: true, results, dispatchedCount };
-      },
-
-      removeProcurementRequest: async (requestId) => {
-        const res = await b2bSupabaseRepository.deleteProcurementRequest(requestId);
-        const nextMap = { ...get().fpoRankingsByRequest };
-        delete nextMap[requestId];
-        set({
-          procurementRequests: get().procurementRequests.filter((r) => r.id !== requestId),
-          fpoRankingsByRequest: nextMap,
-          toastMessage: res.ok ? 'Procurement request removed' : res.error ?? 'Removed locally',
-        });
-        return res;
-      },
-
-      requestFpoQuoteAction: async ({ request, ranking, packaging, note }) => {
-        const manufacturerName =
-          get().manufacturerProfile?.companyName ||
-          get().customerUser?.fullName ||
-          'Manufacturer';
-        const res = await b2bSupabaseRepository.requestFpoQuote({
-          request,
-          ranking,
-          manufacturerName,
-          packaging,
-          note,
-        });
-        if (res.error || !res.quotation) {
-          return { ok: false, error: res.error ?? 'Failed to send quote request' };
-        }
-        set({
-          quotations: [res.quotation, ...get().quotations],
-          procurementRequests: get().procurementRequests.map((r) =>
-            r.id === request.id ? { ...r, status: 'QUOTED' } : r
-          ),
-          toastMessage: `RFQ ${res.quotation.id} sent to ${ranking.fpoName} & delivered to Incoming Requests`,
-        });
-        get().loadMarketplaceData().catch(() => {});
-        return { ok: true };
-      },
-
-      issueFpoPurchaseOrderAction: async ({
-        request,
-        ranking,
-        quantity,
-        deliveryCharge,
-        paymentTerms,
-      }) => {
-        if (ranking.verificationStatus !== 'Verified') {
-          return {
-            ok: false,
-            error:
-              'Direct POs are blocked until FPO verification is approved. Use Request Quote to negotiate first.',
-          };
-        }
-
-        const res = await b2bSupabaseRepository.issueFpoPurchaseOrder({
-          request,
-          ranking,
-          quantity,
-          deliveryCharge,
-          paymentTerms,
-        });
-        if (res.error || !res.order) {
-          return { ok: false, error: res.error ?? 'Unable to issue purchase order' };
-        }
-
-        const createdOrder = res.order;
-        set({
-          supplierOrders: [createdOrder, ...get().supplierOrders],
-          procurementRequests: get().procurementRequests.map((r) =>
-            r.id === request.id ? { ...r, status: 'ORDERED' } : r
-          ),
-          toastMessage: `PO ${createdOrder.id} issued to ${ranking.fpoName}`,
-        });
-
-        // Refresh FPO inventory & rankings after atomic stock deduction
-        await get().loadRegisteredFpos();
-        await get().loadMarketplaceData();
-        return { ok: true, order: createdOrder };
-      },
-
-      issueSplitFpoPurchaseOrdersAction: async ({ request, plan, paymentTerms }) => {
-        const fpoById = new Map(get().registeredFpos.map((f) => [f.id, f]));
-        const unverified = plan.allocations.find(
-          (a) => fpoById.get(a.fpoId)?.verificationStatus !== 'Verified'
-        );
-        if (unverified) {
-          return {
-            ok: false,
-            error: `Direct POs are blocked for unverified FPO "${unverified.fpoName}". Remove unverified FPOs or negotiate via Quote first.`,
-          };
-        }
-
-        const res = await b2bSupabaseRepository.issueSplitFpoPurchaseOrders({
-          request,
-          plan,
-          paymentTerms,
-        });
-        if (res.error || !res.orders) {
-          return { ok: false, error: res.error ?? 'Unable to issue split purchase orders' };
-        }
-        const nextStatus: ProcurementRequirement['status'] = plan.isFullyCovered
-          ? 'ORDERED'
-          : 'PARTIALLY_ORDERED';
-
-        set({
-          supplierOrders: [...res.orders, ...get().supplierOrders],
-          procurementRequests: get().procurementRequests.map((r) =>
-            r.id === request.id ? { ...r, status: nextStatus } : r
-          ),
-          toastMessage: `${res.orders.length} split POs issued (${plan.allocatedQuantity} ${plan.unit})`,
-        });
-
-        await get().loadRegisteredFpos();
-        await get().loadMarketplaceData();
-        return { ok: true, orders: res.orders };
-      },
-
       loadMarketplaceData: async () => {
         if (!b2bSupabaseRepository.isConfigured()) return;
         set({ marketplaceLoading: true, marketplaceDataError: null });
         try {
-          const [
-            incomingRes,
-            matchesRes,
-            quotesRes,
-            procNotifsRes,
-            baseNotifsRes,
-          ] = await Promise.all([
-            b2bSupabaseRepository.fetchIncomingManufacturerRequests(),
-            b2bSupabaseRepository.fetchManufacturerListingMatches(),
-            b2bSupabaseRepository.fetchFpoQuotes(),
-            b2bSupabaseRepository.fetchProcurementNotifications(),
-            b2bSupabaseRepository.hydrateNotifications(),
-          ]);
-
-          const migrationPending = Boolean(incomingRes.migrationPending);
-
-          const activeRole = get().role;
-          const prioritizedError =
-            activeRole === 'supplier'
-              ? incomingRes.error || quotesRes.error || procNotifsRes.error
-              : matchesRes.error ||
-                quotesRes.error ||
-                procNotifsRes.error;
-
-          const nextProcNotifs = procNotifsRes.error
-            ? get().procurementNotifications
-            : dedupeById(procNotifsRes.notifications);
-
-          const baseNotifs = baseNotifsRes !== null ? baseNotifsRes : get().notifications;
-          const mergedNotifs = mergeNotificationsWithProcurement(
-            baseNotifs,
-            nextProcNotifs
-          );
-
+          // Legacy marketplace/procurement tables are retired (see the supplier module plan). Only the live notification feed loads.
+          const baseNotifs = await b2bSupabaseRepository.hydrateNotifications();
           set({
             myFpoListings: [],
             marketplaceListings: [],
-            incomingRequests: incomingRes.error
-              ? get().incomingRequests
-              : dedupeById(incomingRes.requests),
-            listingMatches: matchesRes.error ? get().listingMatches : dedupeById(matchesRes.matches),
-            fpoQuotes: quotesRes.error ? get().fpoQuotes : dedupeById(quotesRes.quotes),
-            procurementNotifications: nextProcNotifs,
-            notifications: mergedNotifs,
-            marketplaceDataError: prioritizedError ?? null,
-            marketplaceMigrationPending: migrationPending,
+            incomingRequests: [],
+            listingMatches: [],
+            fpoQuotes: [],
+            procurementNotifications: [],
+            notifications: baseNotifs !== null ? baseNotifs : get().notifications,
+            marketplaceDataError: null,
+            marketplaceMigrationPending: false,
             marketplaceLoading: false,
           });
         } catch (e: any) {
@@ -4047,127 +3578,6 @@ export const useAppStore = create<AppState>()(
           notifiedCount: 0,
           error: 'Publish Raw Materials feature has been removed.',
         };
-      },
-
-      respondToIncomingRequestAction: async (params) => {
-        const res = await b2bSupabaseRepository.respondToIncomingRequest(params);
-        if (res.error || !res.quote) {
-          return { ok: false, error: res.error ?? 'Failed to respond to request' };
-        }
-        const statusLabel =
-          params.action === 'DECLINE'
-            ? 'declined'
-            : params.action === 'DRAFT'
-            ? 'saved as draft'
-            : 'submitted to manufacturer';
-        set({
-          fpoQuotes: [res.quote, ...get().fpoQuotes.filter((q) => q.id !== res.quote!.id)],
-          toastMessage: `Quotation ${statusLabel}`,
-        });
-        await get().loadMarketplaceData();
-        return { ok: true, quote: res.quote };
-      },
-
-      markIncomingRequestViewedAction: async (recipientId) => {
-        const target = get().incomingRequests.find((r) => r.id === recipientId);
-        if (!target || target.status !== 'NEW') return;
-        set({
-          incomingRequests: get().incomingRequests.map((r) =>
-            r.id === recipientId ? { ...r, status: 'VIEWED' } : r
-          ),
-        });
-        await b2bSupabaseRepository.markIncomingRequestViewed(recipientId);
-      },
-
-      respondToListingQuoteAction: async (params) => {
-        const res = await b2bSupabaseRepository.respondToListingQuote(params);
-        if (res.error || !res.quote) {
-          return { ok: false, error: res.error ?? 'Failed to respond to supply inquiry' };
-        }
-        set({
-          fpoQuotes: [res.quote, ...get().fpoQuotes.filter((q) => q.id !== res.quote!.id)],
-          toastMessage:
-            params.action === 'DECLINE'
-              ? 'Supply inquiry declined'
-              : params.action === 'ACCEPT'
-              ? 'Supply inquiry accepted'
-              : 'Quotation sent to manufacturer',
-        });
-        await get().loadMarketplaceData();
-        return { ok: true, quote: res.quote };
-      },
-
-      requestSupplyFromListingAction: async ({
-        listing,
-        quantity,
-        targetPrice,
-        deliveryBy,
-        paymentTerms,
-        notes,
-        requestId,
-      }) => {
-        const res = await b2bSupabaseRepository.requestSupplyFromListing({
-          listingId: listing.id,
-          quantity,
-          targetPrice,
-          deliveryBy,
-          paymentTerms,
-          notes,
-          requestId,
-        });
-        if (res.error || !res.quote) {
-          return { ok: false, error: res.error ?? 'Unable to send supply request' };
-        }
-        set({
-          fpoQuotes: [res.quote, ...get().fpoQuotes.filter((q) => q.id !== res.quote!.id)],
-          toastMessage: `Supply request sent to ${listing.fpoName}`,
-        });
-        await get().loadMarketplaceData();
-        return { ok: true, quote: res.quote };
-      },
-
-      createPoFromListingAction: async ({
-        listing,
-        quantity,
-        deliveryBy,
-        deliveryAddress,
-        deliveryCharge,
-        paymentTerms,
-        requestId,
-      }) => {
-        if (listing.verificationStatus !== 'Verified') {
-          return {
-            ok: false,
-            error:
-              'Direct POs are blocked until FPO verification is approved. Use Request Supply / Negotiate Quote instead.',
-          };
-        }
-        const res = await b2bSupabaseRepository.createPoFromMarketplaceListing({
-          listingId: listing.id,
-          quantity,
-          deliveryBy,
-          deliveryAddress,
-          deliveryCharge,
-          paymentTerms,
-          requestId,
-        });
-        if (res.error || !res.order) {
-          return { ok: false, error: res.error ?? 'Unable to issue purchase order' };
-        }
-        set({
-          supplierOrders: [res.order, ...get().supplierOrders],
-          toastMessage: `PO ${res.order.id} issued to ${listing.fpoName}`,
-        });
-        await Promise.all([
-          get().loadMarketplaceData(),
-          get().loadRegisteredFpos(),
-        ]);
-        return { ok: true, order: res.order };
-      },
-
-      advanceMarketplacePoStatusAction: async (orderId, nextStatus) => {
-        await b2bSupabaseRepository.updateMarketplacePoStatus(orderId, nextStatus);
-        await get().loadMarketplaceData();
       },
 
       setActiveConversation: (activeConversationId) => set({ activeConversationId }),
@@ -4203,7 +3613,6 @@ export const useAppStore = create<AppState>()(
           ),
         });
         b2bSupabaseRepository.markNotificationRead(id).catch(() => {});
-        b2bSupabaseRepository.markProcurementNotificationRead(id).catch(() => {});
       },
 
       markAllNotificationsRead: (role) => {
@@ -4217,9 +3626,6 @@ export const useAppStore = create<AppState>()(
           toastMessage: 'All notifications marked as read',
         });
         b2bSupabaseRepository.markAllNotificationsRead(role).catch(() => {});
-        if (role === 'supplier' || role === 'manufacturer') {
-          b2bSupabaseRepository.markAllProcurementNotificationsRead(role).catch(() => {});
-        }
       },
 
       addWholesaleShop: (input) => {
