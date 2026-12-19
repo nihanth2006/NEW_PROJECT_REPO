@@ -1,13 +1,13 @@
 # Edge Function deployment readiness (project evinazsokefuaxxgrmob)
 
-Nothing in this document has been deployed. Supabase remains the only backend.
+DEPLOYED 2026-12-19 on explicit approval: new-supplier-hub (v1) and new-procurement (v2). No other function, secret or migration was touched. Supabase remains the only backend.
 
 ## Inventory
 | Function | Repo | Live | verify_jwt | Frontend caller | Status |
 |---|---|---|---|---|---|
 | new-b2b-payments | yes | v4 | true | yes | WORKING (source audited) |
 | new-stock-availability | yes | v4 | true | yes | WORKING (public aggregate actions by design) |
-| new-procurement | v2 | v1 | true | yes (4 actions, all in v1) | v2 BUILT, tested locally 44/44, NOT DEPLOYED, optional |
+| new-procurement | v2 | v2 (deployed) | true | yes | WORKING: live HTTP 49/49 with supplier-hub, see live tests below |
 | new-customer-orders | yes | v4 | true | yes | WORKING |
 | new-customer-returns | yes | v4 | true | yes | WORKING |
 | new-admin-verification | yes | v4 | true | via admin screens | WORKING (super_admin only) |
@@ -16,7 +16,7 @@ Nothing in this document has been deployed. Supabase remains the only backend.
 | verify-payment | yes | v4 | true | yes | WORKING |
 | create-payment-order | yes | v4 | true | yes | WORKING |
 | new-razorpay-webhook | yes | v4 | false (signature) | Razorpay | WORKING |
-| new-supplier-hub | yes | none | true | yes | BUILT, tested locally 31/31, NOT DEPLOYED |
+| new-supplier-hub | yes | v1 (deployed) | true | yes | WORKING: live HTTP tests passed |
 | new-business-chat | no | none | - | yes | NOT IMPLEMENTED (client falls back to RLS + RPC, works) |
 | new-deliveries | no | none | - | yes | BLOCKED: tables new_delivery_shipments / new_delivery_status_history absent |
 | new-preservation | no | none | - | yes | BLOCKED: table new_preservation_records absent |
@@ -49,3 +49,11 @@ The two functions proposed for deployment need no new secrets.
 
 ## Blockers
 Deliveries/preservation schema; analytics design; backup/PITR unverified; leaked-password protection is dashboard-only; real validated recipe, shelf-life and price data.
+
+## Live verification after deployment (2026-12-19)
+- list_edge_functions: both ACTIVE, verify_jwt true; the other 10 functions kept their versions.
+- Live HTTP (real sign-ins, real function URLs): 49/49 passed. 401 without a token, 403 for customer / attacker / unapproved supplier / wrong-role callers, 405, 400, 404, 501 for QUOTE and dispatch_request.
+- Write paths were tested in a rolled-back SQL transaction under JWT claims (17/17): godown update and listing sync, other users blocked by owner filter and RLS, supplier ACCEPT reserves stock, DECLINE reserves nothing, non-suppliers refused.
+- HTTP calls that would persist data (a successful godown update, a successful ACCEPT) were not made, to avoid permanent live test records. All supplier and procurement tables were empty before and after; a hash of every public table's row count was identical.
+- Function logs: only cold-start "booted" lines, no errors.
+- Rollback: new-procurement v1 source is in git history (commit before 8804fb8); new-supplier-hub can be deleted.
