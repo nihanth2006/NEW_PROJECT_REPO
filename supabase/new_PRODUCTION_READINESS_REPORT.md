@@ -1,15 +1,15 @@
 # PicklePro — Production Readiness Report (Stages 1–5)
 
-Backend is Supabase only (Auth, Postgres + RLS, Storage, Realtime, Edge Functions). Razorpay is in TEST mode. Nothing in this report's "proposed" items has been applied to the live project.
+Backend is Supabase only (Auth, Postgres + RLS, Storage, Realtime, Edge Functions). Razorpay is in TEST mode. UPDATE: after explicit user approval, `new_stage1_01_preservation_and_delivery_integrity` and `new_stage2_01_analytics` were applied live. Post-apply live checks (rolled back): all four analytics functions return real data for their role; anon, customers, verification admin are denied admin analytics (42501); customer denied manufacturer/supplier analytics; preservation tables have RLS and no client write grants; release gate and append-only triggers exist. Public tables 81→84, notifications unchanged (119, same id hash), 0 batches so 0 preservation rows. The full stage 1/2 SQL suites were NOT run live (they insert fixtures); they passed on the shadow DB.
 
 ## 1. Status by stage (labels per project convention)
 
 | Stage | Scope | Label |
 |---|---|---|
 | 1a | Customer-order delivery workflow (transition matrix, history, notifications, Realtime, RLS) | COMPLETED AND VERIFIED (already live; audited; new immutability trigger proposed) |
-| 1b | Preservation / maturation records, observations, completion, QC release gate | IMPLEMENTED BUT NOT DEPLOYED (`new_stage1_01_preservation_and_delivery_integrity.sql`; shadow 55/0) |
+| 1b | Preservation / maturation records, observations, completion, QC release gate | DEPLOYED (live smoke-checked; shadow 55/0) |
 | 1c | Legacy B2B shipment tables (`new_delivery_shipments`, `new-deliveries`, `new-preservation`) | NOT IMPLEMENTED (legacy design; real flow uses `new_purchase_orders` + `new_po_update_status`; rewiring left out) |
-| 2 | Role analytics RPCs (manufacturer, supplier, customer, super admin) | IMPLEMENTED BUT NOT DEPLOYED (`new_stage2_01_analytics.sql`; shadow 29/0) |
+| 2 | Role analytics RPCs (manufacturer, supplier, customer, super admin) | DEPLOYED (live smoke-checked; shadow 29/0) |
 | 2 | Reports/CSV export: daily/weekly/monthly presets, Excel-safe CSV | PARTIALLY COMPLETED (manufacturer Reports screen wired; supplier/customer/admin screens not yet mounted — `services/newAnalyticsService.ts` is ready for them) |
 | 2 | Excel (.xlsx) export | NOT IMPLEMENTED (CSV with UTF-8 BOM opens in Excel) |
 | 3 | Mapping, recipes, ingredient master, lots/ledger/FIFO, cost, forecast/MRP | COMPLETED AND VERIFIED earlier (live suites 357/0); 30%/40% margin helper added (`newMarginScenarios`, tested) |

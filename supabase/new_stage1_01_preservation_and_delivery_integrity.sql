@@ -1,5 +1,5 @@
 -- PicklePro · Stage 1 · preservation / maturation records + delivery-history integrity.
--- STATUS: PROPOSED. Not applied to live Supabase. Apply only after explicit approval.
+-- STATUS: APPLIED to live Supabase (user-approved) via apply_migration.
 -- Depends on: new_mfg_03 (production batches, recipe snapshots, QC, finished stock), new_customer_04/05 (fulfilments, status history).
 -- Design notes
 --  * Delivery workflow for customer orders already exists (new_update_fulfillment_status: transition matrix, courier required at dispatch,

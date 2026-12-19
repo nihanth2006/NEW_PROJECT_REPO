@@ -1,5 +1,5 @@
 -- PicklePro · Stage 2 · role-scoped analytics (read-only RPCs over real rows).
--- STATUS: PROPOSED. Not applied to live Supabase. Apply only after explicit approval.
+-- STATUS: APPLIED to live Supabase (user-approved) via apply_migration.
 -- Depends on: new_stage1_01 (new_batch_preservation), new_mfg_01..07, new_customer_04/05.
 -- Conventions
 --  * Every function derives the caller from auth.uid(); no user id is accepted as input (no cross-account reads).
