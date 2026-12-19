@@ -1,11 +1,22 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Tabs } from 'expo-router';
 import { BottomTabBar } from '@/components/navigation/BottomTabBar';
-import { useAppStore } from '@/store/useAppStore';
+import { newSupplierOpsService } from '@/services/newSupplierOpsService';
+import { classifySupplierOrder } from '@/services/newSupplierOpsRules';
 
 export default function SupplierTabsLayout() {
-  const supplierOrders = useAppStore((s) => s.supplierOrders);
-  const newOrderCount = supplierOrders.filter((o) => o.status === 'NEW').length;
+  // Badge = real purchase orders still in the NEW bucket (read from Supabase; no local/mock orders).
+  const [newOrderCount, setNewOrderCount] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    const refresh = async () => {
+      const r = await newSupplierOpsService.listPurchaseOrders();
+      if (alive && r.ok) setNewOrderCount(r.data.filter((p) => classifySupplierOrder(p) === 'NEW').length);
+    };
+    void refresh();
+    const t = setInterval(refresh, 60000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
 
   return (
     <Tabs

@@ -125,7 +125,20 @@ begin
   perform new_transfer_stock(l2, g1, 120, 'back');
   delete from new_supplier_godowns where id = g2;
   perform pg_temp.t_ok('empty godown can be deleted', not exists (select 1 from new_supplier_godowns where id = g2));
+  -- godown update RPC (fixes the missing RPC the Supplier Hub service calls)
+  perform pg_temp.t_as('3');
+  perform new_update_godown_and_sync_ingredients(g1, 'T-Godown A2', 'Yard 9', 'Guntur', 'AP', '522002', 'Ravi K', '8888888888', 2000, 'Cold store', 'REG-1', null);
+  perform pg_temp.t_ok('godown update RPC saves profile fields',
+    (select godown_name = 'T-Godown A2' and storage_capacity_kg = 2000 and contact_person = 'Ravi K' from new_supplier_godowns where id = g1));
+  perform pg_temp.t_ok('godown update re-syncs listing address',
+    (select godown_name = 'T-Godown A2' and godown_address = 'Yard 9' from new_supplier_ingredients where id = l1));
+  begin perform new_update_godown_and_sync_ingredients(g1, 'T-Godown A2', 'a', 'b', 'c', 'd', null, null, 100, null, null, null); v_ok := true; exception when others then v_ok := false; end;
+  perform pg_temp.t_ok('capacity below stored stock rejected', not v_ok);
+  perform pg_temp.t_as('5');
+  begin perform new_update_godown_and_sync_ingredients(g1, 'Hijack', 'a', 'b', 'c', 'd'); v_ok := true; exception when others then v_ok := false; end;
+  perform pg_temp.t_ok('another user cannot edit a supplier godown', not v_ok);
 end $$;
+reset role;
 
 -- ---------------------------------------------------------- PO confirmation + shipments
 do $$

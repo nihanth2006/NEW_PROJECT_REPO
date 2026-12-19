@@ -1,84 +1,93 @@
-import React, { useCallback, useState } from 'react';
-import { RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Burgundy, Fonts, Radii, WebGlassStyle } from '@/constants/theme';
-import { BurgundyCanvas } from '@/components/common/BurgundyCanvas';
-import { FrostedBackdrop } from '@/components/common/FrostedBackdrop';
-import { TopBar } from '@/components/common/TopBar';
+import { View } from 'react-native';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/common/Button';
-import { useAppStore } from '@/store/useAppStore';
-import { supabase } from '@/lib/supabase';
-import { NEW_DELIVERY_STAGE, type NewPoDeliveryRow } from '@/services/newPoDeliveryStages';
+import { EmptyState } from '@/components/common/EmptyState';
+import {
+  OpsCard, OpsCode, OpsError, OpsH, OpsMuted, OpsRow, OpsScreen, OpsTitle, dateOnly, opsStyles,
+} from '@/components/common/newSupplierOpsUi';
+import { newSupplierOpsService, type GodownInventoryRow, type SupplierPo, type SupplierShipment } from '@/services/newSupplierOpsService';
+import { SHIPMENT_STAGE_LABEL, remainingToShip } from '@/services/newSupplierOpsRules';
 
-type Row = NewPoDeliveryRow & { manufacturer_name: string };
-
-/** Supplier view of purchase-order deliveries. Status comes from the order lifecycle; there is no GPS tracking. */
+/** Supplier Deliveries: real shipments (PREPARING to DELIVERED) plus accepted orders that still need a shipment. */
 export default function SupplierDeliveriesScreen() {
   const router = useRouter();
-  const showToast = useAppStore((s) => s.showToast);
-  const [rows, setRows] = useState<Row[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
+  const [pos, setPos] = useState<SupplierPo[]>([]);
+  const [ships, setShips] = useState<SupplierShipment[]>([]);
+  const [godowns, setGodowns] = useState<GodownInventoryRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   const load = useCallback(async () => {
-    if (!supabase) return;
-    setRefreshing(true);
-    const { data, error } = await supabase
-      .from('new_purchase_orders')
-      .select('id, po_number, supplier_name, manufacturer_name, material_name, quantity, unit, status, expected_delivery_date, dispatch_reference, dispatched_at, received_quantity, accepted_quantity, rejected_quantity')
-      .in('status', ['CONFIRMED', 'DISPATCHED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'CLOSED'])
-      .order('created_at', { ascending: false })
-      .limit(100);
-    if (error) showToast(error.message); else setRows((data ?? []) as any);
-    setRefreshing(false);
-  }, [showToast]);
+    setLoading(true);
+    const [p, s, g] = await Promise.all([newSupplierOpsService.listPurchaseOrders(), newSupplierOpsService.listShipments(), newSupplierOpsService.listGodownInventory()]);
+    if (!p.ok) setError(p.error); else { setError(null); setPos(p.data); }
+    if (s.ok) setShips(s.data);
+    if (g.ok) setGodowns(g.data);
+    setLoading(false);
+  }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
 
-  const today = new Date().toISOString().slice(0, 10);
-  const toDispatch = rows.filter((r) => r.status === 'CONFIRMED' || r.status === 'PARTIALLY_RECEIVED');
-  const inTransit = rows.filter((r) => r.status === 'DISPATCHED');
-  const done = rows.filter((r) => r.status === 'RECEIVED' || r.status === 'CLOSED');
+  const poById = useMemo(() => new Map(pos.map((p) => [p.id, p])), [pos]);
+  const gName = (id: string | null) => godowns.find((g) => g.godown_id === id)?.godown_name ?? '';
+  const preparing = ships.filter((s) => ['PREPARING', 'ORDER_PREPARED', 'PACKAGING_COMPLETED', 'READY_FOR_DISPATCH'].includes(s.stage));
+  const transit = ships.filter((s) => ['DISPATCHED', 'IN_TRANSIT', 'REACHED_DESTINATION'].includes(s.stage));
+  const delivered = ships.filter((s) => s.stage === 'DELIVERED');
+  const needShipment = pos.filter((p) => p.supplierConfirmedAt && ['CONFIRMED', 'PARTIALLY_RECEIVED', 'DISPATCHED'].includes(p.status)
+    && remainingToShip(p.quantity, ships.filter((s) => s.purchaseOrderId === p.id)) > 0);
 
-  const card = (r: Row) => {
-    const st = NEW_DELIVERY_STAGE[r.status] ?? { label: r.status, tone: 'grey' as const };
-    const late = r.expected_delivery_date && r.expected_delivery_date < today && r.status !== 'RECEIVED' && r.status !== 'CLOSED';
+  const card = (s: SupplierShipment) => {
+    const po = poById.get(s.purchaseOrderId);
     return (
-      <View key={r.id} style={styles.card}>
-        <FrostedBackdrop />
-        <View style={styles.row}><Text style={[styles.code, { flex: 1 }]}>{r.po_number} · {r.manufacturer_name}</Text><StatusBadge label={st.label} tone={st.tone} /></View>
-        <Text style={styles.title}>{r.material_name} · {Number(r.quantity)} {r.unit}</Text>
-        <Text style={styles.muted}>{r.expected_delivery_date ? `Due ${r.expected_delivery_date}` : 'No due date'}{late ? ' · overdue' : ''}{r.dispatch_reference ? ` · ref ${r.dispatch_reference}` : ''}</Text>
-        <Button title={r.status === 'CONFIRMED' || r.status === 'PARTIALLY_RECEIVED' ? 'Dispatch / details' : 'Details'} compact variant="secondary"
-          onPress={() => router.push({ pathname: '/supplier/newDeliveryDetails', params: { poId: r.id } } as any)} />
-      </View>
+      <OpsCard key={s.id}>
+        <View style={opsStyles.rowGap}>
+          <View style={{ flex: 1 }}><OpsCode>{s.shipmentRef} · {po?.poNumber ?? ''}</OpsCode></View>
+          <StatusBadge label={SHIPMENT_STAGE_LABEL[s.stage]} tone={s.stage === 'DELIVERED' ? 'green' : s.stage === 'CANCELLED' ? 'red' : 'blue'} />
+        </View>
+        <OpsTitle>{s.materialName} · {s.quantity} {s.unit}</OpsTitle>
+        <OpsRow label="Manufacturer" value={po?.manufacturerName} />
+        <OpsRow label="Dispatch godown" value={gName(s.godownId)} />
+        <OpsRow label="Delivery address" value={po?.deliveryLocation} />
+        <OpsRow label="Delivery date" value={dateOnly(po?.expectedDeliveryDate)} />
+        <OpsRow label="Expected arrival" value={dateOnly(s.expectedArrival)} />
+        <OpsRow label="Tracking" value={[s.transporterName, s.vehicleNumber, s.trackingReference].filter(Boolean).join(' · ')} />
+        <Button title={s.stage === 'DELIVERED' ? 'View delivery' : 'Manage delivery'} compact variant="secondary"
+          onPress={() => router.push({ pathname: '/supplier/newManageDelivery', params: { shipmentId: s.id } } as any)} />
+      </OpsCard>
     );
   };
-  const group = (title: string, list: Row[], empty: string) => (
+  const group = (title: string, list: SupplierShipment[], empty: string) => (
     <>
-      <Text style={styles.h}>{title} ({list.length})</Text>
-      {list.length === 0 ? <Text style={styles.muted}>{empty}</Text> : list.map(card)}
+      <OpsH>{title} ({list.length})</OpsH>
+      {list.length === 0 ? <OpsMuted>{empty}</OpsMuted> : list.map(card)}
     </>
   );
 
+  const nothing = !loading && !error && ships.length === 0 && needShipment.length === 0;
   return (
-    <BurgundyCanvas>
-      <TopBar title="Deliveries" avatarText="DL" />
-      <ScrollView contentContainerStyle={styles.scroll} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={load} />}>
-        <Text style={styles.muted}>Mark an order as dispatched with a vehicle, LR or courier reference. Live GPS tracking is not available.</Text>
-        {group('Ready to dispatch', toDispatch, 'Nothing waiting for dispatch.')}
-        {group('In transit', inTransit, 'Nothing in transit.')}
-        {group('Completed', done, 'No completed deliveries yet.')}
-      </ScrollView>
-    </BurgundyCanvas>
+    <OpsScreen title="Deliveries" showBack={false} refreshing={loading} onRefresh={load} bottomPad={116}>
+      {error ? <OpsError message={error} onRetry={load} /> : null}
+      {nothing ? <EmptyState icon="car-outline" title="No deliveries yet" description="Accept a purchase order under Orders, then start preparing a shipment." /> : null}
+      {needShipment.length > 0 ? (
+        <>
+          <OpsH>Accepted orders to ship ({needShipment.length})</OpsH>
+          {needShipment.map((p) => (
+            <OpsCard key={p.id} onPress={() => router.push({ pathname: '/supplier/order/[id]', params: { id: p.id } } as any)}>
+              <OpsCode>{p.poNumber} · {p.manufacturerName}</OpsCode>
+              <OpsTitle>{p.materialName} · {remainingToShip(p.quantity, ships.filter((s) => s.purchaseOrderId === p.id))} {p.unit} left to ship</OpsTitle>
+              <OpsMuted>Tap to start preparation</OpsMuted>
+            </OpsCard>
+          ))}
+        </>
+      ) : null}
+      {ships.length > 0 ? (
+        <>
+          {group('Preparing', preparing, 'Nothing being prepared.')}
+          {group('In transit', transit, 'Nothing in transit.')}
+          {group('Delivered', delivered, 'No completed deliveries yet.')}
+        </>
+      ) : null}
+    </OpsScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  scroll: { width: '100%', maxWidth: 460, alignSelf: 'center', paddingHorizontal: 18, paddingTop: 12, paddingBottom: 116, gap: 10 },
-  h: { fontFamily: Fonts.serif, fontSize: 18, color: Burgundy.cream, marginTop: 10 },
-  card: { backgroundColor: Burgundy.glass, borderWidth: 1, borderColor: Burgundy.glassBorder, borderRadius: Radii.lg, padding: 14, gap: 6, overflow: 'hidden', position: 'relative', ...WebGlassStyle.card(18) },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  code: { fontFamily: Fonts.sansBold, fontSize: 13, color: Burgundy.goldLight },
-  title: { fontFamily: Fonts.serif, fontSize: 16, color: Burgundy.cream },
-  muted: { fontFamily: Fonts.sans, fontSize: 12, color: Burgundy.creamMuted },
-});

@@ -593,3 +593,52 @@ do $$ declare r record; begin
     end if;
   end loop;
 end $$;
+
+-- ---------------------------------------------------------------------
+-- 8. Godown update RPC (the Supplier Hub service already calls this name; it did not exist in any migration, so editing a
+--    godown failed). Also stores the new godown profile fields and re-syncs the denormalised address on its listings.
+-- ---------------------------------------------------------------------
+create or replace function public.new_update_godown_and_sync_ingredients(
+  p_godown_id uuid, p_godown_name text, p_address text, p_city text, p_state text, p_postal_code text,
+  p_contact_person text default null, p_contact_number text default null, p_storage_capacity_kg numeric default null,
+  p_godown_type text default null, p_registration_details text default null, p_photo_paths jsonb default null)
+returns public.new_supplier_godowns language plpgsql security definer set search_path = '' as $$
+declare g public.new_supplier_godowns%rowtype; v_uid uuid := auth.uid(); v_prev text; v_held numeric;
+begin
+  if not public.is_approved_supplier() then raise exception 'Only approved suppliers can edit godowns.' using errcode = '42501'; end if;
+  select * into g from public.new_supplier_godowns where id = p_godown_id for update;
+  if not found or g.supplier_user_id <> v_uid then raise exception 'Godown not found.' using errcode = '42501'; end if;
+  if length(btrim(coalesce(p_godown_name, ''))) < 2 then raise exception 'Godown name is required.'; end if;
+  if p_storage_capacity_kg is not null then
+    select coalesce(sum(total_quantity_kg), 0) into v_held from public.new_supplier_ingredients where godown_id = g.id;
+    if p_storage_capacity_kg <= 0 then raise exception 'Storage capacity must be greater than zero.'; end if;
+    if p_storage_capacity_kg < v_held then
+      raise exception 'Capacity % kg is below the % kg currently stored.', p_storage_capacity_kg, v_held;
+    end if;
+  end if;
+  v_prev := public.new_mfg_begin_internal();
+  update public.new_supplier_godowns set
+    godown_name = btrim(p_godown_name), address = coalesce(p_address, address), city = coalesce(p_city, city),
+    state = coalesce(p_state, state), postal_code = coalesce(p_postal_code, postal_code),
+    contact_person = coalesce(left(p_contact_person, 120), contact_person),
+    contact_number = coalesce(left(p_contact_number, 30), contact_number),
+    storage_capacity_kg = coalesce(p_storage_capacity_kg, storage_capacity_kg),
+    godown_type = coalesce(left(p_godown_type, 80), godown_type),
+    registration_details = coalesce(left(p_registration_details, 300), registration_details),
+    photo_paths = coalesce(p_photo_paths, photo_paths)
+  where id = g.id returning * into g;
+  update public.new_supplier_ingredients set godown_id = g.id where godown_id = g.id;  -- guard trigger re-syncs name/address
+  perform public.new_supplier_audit(v_uid, 'GODOWN_UPDATED', null, g.godown_name, g.city);
+  perform public.new_mfg_end_internal(v_prev);
+  return g;
+end; $$;
+revoke execute on function public.new_update_godown_and_sync_ingredients(uuid, text, text, text, text, text, text, text, numeric, text, text, jsonb) from public, anon;
+grant execute on function public.new_update_godown_and_sync_ingredients(uuid, text, text, text, text, text, text, text, numeric, text, text, jsonb) to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 9. Supplier type: add "Registered Supplier Business" (spec: Individual Farmer, FPO, Cooperative, Registered Supplier Business).
+--    Widening only: existing rows stay valid. Non-farmer types already require PAN, bank proof and business registration.
+-- ---------------------------------------------------------------------
+alter table public.supplier_profiles drop constraint if exists supplier_profiles_supplier_type_check;
+alter table public.supplier_profiles add constraint supplier_profiles_supplier_type_check
+  check (supplier_type in ('Farmer Producer Organization', 'Agricultural Cooperative', 'Individual Farmer', 'Registered Supplier Business'));

@@ -45,6 +45,7 @@ const SUPPLIER_TYPES = [
   'Farmer Producer Organization',
   'Agricultural Cooperative',
   'Individual Farmer',
+  'Registered Supplier Business',
 ];
 
 function parsePublicRegisterRoleParam(
