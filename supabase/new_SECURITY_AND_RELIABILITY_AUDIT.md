@@ -35,8 +35,13 @@ Method: read-only SQL against live project `evinazsokefuaxxgrmob` + shadow datab
 
 ## 4. Applied live after your approval ("Apply both migrations")
 - `new_stage5_02_rls_initplan` and `new_stage5_03_revoke_dangerous_table_privileges`. Live verification (rolled back): 0 policies with unwrapped `auth.uid()`; `auth_rls_initplan` advisor lint gone; customer sees 15 orders, attacker 0, manufacturer 0, verification admin and super admin 15, anon denied (42501); catalog 56 products for everyone; TRUNCATE denied (42501) for customer, manufacturer, verification admin, attacker, super admin and anon; 0 dangerous grants on the 53 base tables.
-- Residual: 24 grants remain on the 4 views (harmless; fix in `new_stage5_04_revoke_view_privileges.sql`, pending).
+- `new_stage5_04_revoke_view_privileges` (4 views only), applied after your second approval. Live verification: the ACL hashes of every other relation, the policy hash (107 policies), view definitions, column inventory and business row counts (56 products, 15 orders, 56 templates, 0 mappings, 0 lots) are **identical before and after**; 0 TRUNCATE/REFERENCES/TRIGGER grants remain anywhere in `public`; `authenticated` keeps SELECT on the 4 views; all 4 are still `security_invoker`.
+- Role matrix re-run on live (rolled back; customer, manufacturer, supplier, supplier2, attacker, verification admin, super admin, anon): readiness RPC only admins; admin analytics only super admin; supplier analytics only the approved supplier; manufacturer analytics only the approved manufacturer; anon denied all views and orders; customer sees own 15 orders, others 0, admins 15; recipe templates visible only to manufacturer/admins.
 
-## 5. Items still needing approval
-- `new_stage5_04_revoke_view_privileges.sql` (view privileges)
+## 5. New finding F4 (not changed)
+`MAINTAIN` (Postgres 17: VACUUM/ANALYZE/REINDEX/CLUSTER/LOCK TABLE) is held by anon on 54 and authenticated on 65 public relations (50+4 and 61+4). PostgREST does not expose these commands, so it is not reachable through the API; a revoke is recommended as a further hardening step and needs a separate approval.
+Observation: view `new_recipe_coverage` returns 56 rows to every authenticated role (unchanged, pre-existing); review whether a customer should see recipe-coverage counts.
+
+## 6. Items still needing approval
+- Revoke `MAINTAIN` from client roles (F4)
 - Decide on F2 (user hard-delete policy) and F3 (CORS allowlist).

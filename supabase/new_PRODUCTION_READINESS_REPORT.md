@@ -62,3 +62,6 @@ Tests: `services/newAnalyticsViewModels.test.ts` (6) and `newReportExport.test.t
 
 ## Stage 3 migration: applied live
 `new_stage3_01_business_data_setup` was applied live after the user's approval and verified (14/14 rolled-back live checks; readiness screen loads 56 of 56 products). No business data was entered. Production, MRP and finished-stock release remain locked until verified data is supplied.
+
+## Stage 5 database hardening: applied live (non-payment)
+Applied after explicit approval and verified against live Supabase: `new_stage5_01_fk_indexes` (59 FK indexes), `new_stage5_02_rls_initplan` (22 policies, behaviour identical), `new_stage5_03_revoke_dangerous_table_privileges` (TRUNCATE/REFERENCES/TRIGGER from anon/authenticated on 53 tables) and `new_stage5_04_revoke_view_privileges` (same, 4 views). Live migrations: 54. Post-apply check: 0 dangerous grants in `public`, 107 policies unchanged, view definitions/columns/business row counts unchanged, role matrix (customer, manufacturer, supplier, verification admin, super admin, anonymous) as designed. Pending/not changed: MAINTAIN grants (F4), user hard-delete policy (F2), CORS allowlist (F3), dashboard settings, business data, payments.
