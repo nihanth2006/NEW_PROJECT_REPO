@@ -10,8 +10,8 @@ Backend is Supabase only (Auth, Postgres + RLS, Storage, Realtime, Edge Function
 | 1b | Preservation / maturation records, observations, completion, QC release gate | DEPLOYED (live smoke-checked; shadow 55/0) |
 | 1c | Legacy B2B shipment tables (`new_delivery_shipments`, `new-deliveries`, `new-preservation`) | NOT IMPLEMENTED (legacy design; real flow uses `new_purchase_orders` + `new_po_update_status`; rewiring left out) |
 | 2 | Role analytics RPCs (manufacturer, supplier, customer, super admin) | DEPLOYED (live smoke-checked; shadow 29/0) |
-| 2 | Reports/CSV export: daily/weekly/monthly presets, Excel-safe CSV | PARTIALLY COMPLETED (manufacturer Reports screen wired; supplier/customer/admin screens not yet mounted — `services/newAnalyticsService.ts` is ready for them) |
-| 2 | Excel (.xlsx) export | NOT IMPLEMENTED (CSV with UTF-8 BOM opens in Excel) |
+| 2 | Supplier, Customer, Super Admin analytics dashboards (KPIs, charts, tables, filters, loading/error/empty/denied states) | IMPLEMENTED (type-checked, unit-tested, live role matrix 32/32; not browser-rendered in this environment) |
+| 2 | CSV and XLSX export (web download; native shares CSV only) | IMPLEMENTED and unit-tested (xlsx output verified as a valid workbook zip) |
 | 3 | Mapping, recipes, ingredient master, lots/ledger/FIFO, cost, forecast/MRP | COMPLETED AND VERIFIED earlier (live suites 357/0); 30%/40% margin helper added (`newMarginScenarios`, tested) |
 | 3 | Real recipe quantities, shelf life, maturation, prices, raw stock | BLOCKED BY BUSINESS DATA (workflows exist; awaiting verified input) |
 | 4 | Regression, security, concurrency | See §3 |
@@ -41,7 +41,7 @@ NOT re-run live this session: stage 1/2 suites (migrations not applied live), `n
 - Backups/PITR: cannot be verified with available tools; confirm in dashboard.
 
 ## 5. Known limitations
-Legacy services (`newDeliveryTrackingService`, `newFifoBatchAllocationService`) and fallbacks for `new-bi-analytics`, `new-manufacturer-analytics`, `new-business-chat` point at absent tables/functions. No Excel export. Supplier/customer/admin analytics screens not mounted. `new_get_manufacturer_analytics_snapshot` RPC missing.
+Legacy services (`newDeliveryTrackingService`, `newFifoBatchAllocationService`) and fallbacks for `new-bi-analytics`, `new-manufacturer-analytics`, `new-business-chat` point at absent tables/functions. XLSX download works on web only; native devices share CSV. The new dashboards were type-checked and unit-tested but not visually inspected in a browser/device here. `new_get_manufacturer_analytics_snapshot` RPC missing.
 
 ## 6. Business data still required (never fabricated)
 Verified recipe quantities per product; shelf-life and maturation days; preservation requirements; supplier prices and raw-material stock/lots; packaging/labour costs; manufacturer–product assignments.
@@ -55,3 +55,7 @@ Verified recipe quantities per product; shelf-life and maturation days; preserva
 
 ## 8. Production-readiness assessment
 Backend core (auth, customer orders, payments in test mode, procurement, production, QC) is verified live. NOT yet production-ready for go-live until: Stage 1/2 migrations are applied and live-tested, real business data is entered and verified, leaked-password protection and backups are confirmed, Razorpay live keys/webhook are deliberately configured, and the three unmounted analytics screens plus obsolete tests are resolved.
+
+## 9. Analytics dashboards (added after live migration)
+Screens: `app/supplier/analytics.tsx` (replaced hard-coded sample numbers with real data), `app/customer/newCustomerAnalytics.tsx`, `app/manufacturer/newAdminAnalytics.tsx` (Super Admin only; linked from the admin menu), manufacturer reports kept unchanged. Shared UI: `components/analytics/newAnalyticsDashboard.tsx`; pure logic: `services/newAnalyticsViewModels.ts`, `newAnalyticsAccess.ts`, `newReportExport.ts`, `newReportDownload.ts`. No new tables, functions or migrations.
+Tests: `services/newAnalyticsViewModels.test.ts` (6) and `newReportExport.test.ts` (8) pass; `bun test services/` 268 pass / 48 obsolete-legacy fail (unchanged). Live read-only role matrix (`supabase/tests/new_analytics_role_matrix.ts`): 8 identities x 4 functions = 32/32 as expected — customer-only data for customers, supplier only for approved supplier, manufacturer only for approved manufacturer, platform only for super admin; verification admin, attacker, unapproved supplier and anonymous refused where required; attacker sees 0 orders while the customer sees their own 15. Shadow: stage1 55/0, stage2 29/0, mfg_02 39/0, mfg_03 55/0, mfg_04 44/0 (one run showed a stale shadow document row left by an earlier non-transactional suite; removed, not a product defect).

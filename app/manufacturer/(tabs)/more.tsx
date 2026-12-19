@@ -190,6 +190,12 @@ export default function ManufacturerMoreScreen() {
             route: '/manufacturer/newAdminRecipeReview',
           },
           {
+            icon: 'stats-chart-outline' as const,
+            title: 'Platform Analytics',
+            sub: 'Users, sales, verification and performance (super admin only)',
+            route: '/manufacturer/newAdminAnalytics',
+          },
+          {
             icon: 'shield-checkmark-outline' as const,
             title: 'Admin Manufacturer Approvals',
             sub: 'Review pending registrations, FSSAI & KYC documents',

@@ -31,6 +31,7 @@ export default function CustomerLayout() {
       <Stack.Screen name="wishlist" />
       <Stack.Screen name="newStockNotifications" />
       <Stack.Screen name="orders" />
+      <Stack.Screen name="newCustomerAnalytics" />
       <Stack.Screen name="addresses" />
       <Stack.Screen name="taste-feedback" />
       <Stack.Screen name="avakaya-story" />

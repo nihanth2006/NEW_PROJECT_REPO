@@ -51,3 +51,36 @@ export function newSummaryToCsv(obj: Record<string, unknown>): string {
   walk(obj, '');
   return newToCsv(['metric', 'value'], out);
 }
+
+/** Excel sheet names: max 31 chars, no []:*?/\\ characters, unique. */
+export function newSafeSheetName(name: string, used: Set<string>): string {
+  let base = (name || 'Sheet').replace(/[\[\]:*?/\\]/g, ' ').trim().slice(0, 31) || 'Sheet';
+  let n = base, i = 2;
+  while (used.has(n.toLowerCase())) { n = `${base.slice(0, 28)} ${i++}`; }
+  used.add(n.toLowerCase());
+  return n;
+}
+
+/** Builds an .xlsx workbook (Uint8Array) from sheets. Missing values stay empty cells; text starting with = + - @ is stored as text, not a formula. */
+export function newSheetsToXlsx(sheets: Array<{ name: string; headers: string[]; rows: NewCsvCell[][] }>): Uint8Array {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const XLSX = require('xlsx');
+  const wb = XLSX.utils.book_new();
+  const used = new Set<string>();
+  for (const sh of sheets.length ? sheets : [{ name: 'Report', headers: ['No data'], rows: [] }]) {
+    const aoa = [sh.headers, ...sh.rows.map((r) => r.map((c) => (c === undefined ? null : c)))];
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    for (const addr of Object.keys(ws)) {
+      if (addr[0] === '!') continue;
+      const cell = ws[addr];
+      if (cell && cell.t === 's') { cell.f = undefined; }
+    }
+    XLSX.utils.book_append_sheet(wb, ws, newSafeSheetName(sh.name, used));
+  }
+  return new Uint8Array(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+}
+
+/** CSV for a sheet set: one CSV per sheet, separated by a blank line and a title row. */
+export function newSheetsToCsv(sheets: Array<{ name: string; headers: string[]; rows: NewCsvCell[][] }>): string {
+  return sheets.map((s) => `${escapeCell(s.name)}\r\n${newToCsv(s.headers, s.rows).replace(/^\uFEFF/, '')}`).join('\r\n');
+}
