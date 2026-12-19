@@ -10,6 +10,7 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/common/Button';
 import { useAppStore } from '@/store/useAppStore';
 import { supabase } from '@/lib/supabase';
+import NewBatchMaturationPanel from '@/components/manufacturer/newBatchMaturationPanel';
 
 type Maturing = { id: string; batch_code: string; product_name: string; status: string; production_date: string; eligible_date: string; maturation_days: number };
 type Stock = { id: string; batch_id: string; batch_code: string; product_id: string; size_label: string; jars_remaining: number; jars_total: number; manufactured_on: string; expiry_date: string; status: string; status_reason: string | null; customer_products: { name: string } | null };
@@ -75,7 +76,8 @@ export default function NewPreservationManagementScreen() {
               <View style={styles.row}><Text style={[styles.code, { flex: 1 }]}>{b.batch_code} · {b.product_name}</Text>
                 <StatusBadge label={left > 0 ? `${left}d to QC` : 'QC eligible'} tone={left > 0 ? 'amber' : 'green'} /></View>
               <Text style={styles.muted}>Started {b.production_date} · maturation {b.maturation_days} days · QC from {b.eligible_date}</Text>
-              <Text style={styles.muted}>Stock is not sellable until it passes QC.</Text>
+              <Text style={styles.muted}>Stock is not sellable until maturation is recorded complete and it passes QC.</Text>
+              {b.status !== 'IN_PRODUCTION' ? <NewBatchMaturationPanel batchId={b.id} onChanged={load} /> : null}
             </View>
           );
         })}

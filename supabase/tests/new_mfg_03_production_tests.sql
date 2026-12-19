@@ -25,6 +25,11 @@ create function pg_temp.t_set(p_k text, p_v text) returns void language sql as $
   insert into t_ctx values (p_k, p_v) on conflict (k) do update set v = excluded.v;
 $$;
 create function pg_temp.t_get(p_k text) returns text language sql as $$ select v from t_ctx where k = p_k $$;
+create function pg_temp.t_preserve(p_b uuid) returns void language plpgsql as $$
+begin
+  perform new_preservation_add_observation(p_b, 'Fixture inspection: surface clean, no mould');
+  perform new_preservation_complete(p_b, '');
+end $$;
 
 
 do $$
@@ -122,6 +127,7 @@ begin
   v_j := new_qc_inspect(v_b, 'NEEDS_REVIEW', 3, 3, 3, 3, 4.1, 'pH slightly high, retest', null);
   perform pg_temp.t_ok('NEEDS_REVIEW holds the batch without exposing stock', v_j ->> 'batchStatus' = 'NEEDS_REVIEW' and not exists (select 1 from new_finished_batch_stock where batch_id = v_b)
      and coalesce((select sum(available_jars) from new_product_inventory where product_id = 'prod-avakaya'), 0) = 0, v_j::text);
+  perform pg_temp.t_preserve(v_b);
   v_j := new_qc_inspect(v_b, 'APPROVED', 4, 5, 4, 4, 3.6, 'Good', '{"250 g":20,"500 g":10,"1 kg":5}'::jsonb);
   perform pg_temp.t_ok('re-inspection approves and creates finished stock per size', v_j ->> 'batchStatus' = 'QC_APPROVED' and (select count(*) from new_finished_batch_stock where batch_id = v_b) = 3, v_j::text);
   perform pg_temp.t_ok('expiry derived from recipe shelf life (production date + 180)', (select expiry_date = current_date - 10 + 180 and manufactured_on = current_date - 10 from new_finished_batch_stock where batch_id = v_b and size_label = '500 g'), '');
@@ -157,6 +163,7 @@ begin
   -- second approved batch for FIFO (newer)
   v_j := new_start_production('prod-avakaya', 40, 'Hall A', '', current_date);
   perform new_complete_production((v_j ->> 'batchId')::uuid, 38, 2);
+  perform pg_temp.t_preserve((v_j ->> 'batchId')::uuid);
   perform new_qc_inspect((v_j ->> 'batchId')::uuid, 'APPROVED', 4, 4, 4, 4, 3.6, '', '{"500 g":20}'::jsonb);
   perform pg_temp.t_set('batchB', v_j ->> 'batchId');
 end $$;

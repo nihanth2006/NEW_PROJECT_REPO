@@ -25,6 +25,11 @@ create function pg_temp.t_set(p_k text, p_v text) returns void language sql as $
   insert into t_ctx values (p_k, p_v) on conflict (k) do update set v = excluded.v;
 $$;
 create function pg_temp.t_get(p_k text) returns text language sql as $$ select v from t_ctx where k = p_k $$;
+create function pg_temp.t_preserve(p_b uuid) returns void language plpgsql as $$
+begin
+  perform new_preservation_add_observation(p_b, 'Fixture inspection: surface clean, no mould');
+  perform new_preservation_complete(p_b, '');
+end $$;
 
 
 do $$
@@ -46,6 +51,7 @@ begin
   v_j := new_start_production('prod-avakaya', 50, 'Hall A', '', current_date);
   v_b := (v_j ->> 'batchId')::uuid; perform pg_temp.t_set('batch', v_b::text);
   perform new_complete_production(v_b, 48, 2);
+  perform pg_temp.t_preserve(v_b);
   perform new_qc_inspect(v_b, 'APPROVED', 4, 4, 4, 4, 3.6, '', '{"500 g":40}'::jsonb);
 
   -- notebook inputs
