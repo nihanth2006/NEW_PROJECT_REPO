@@ -138,3 +138,16 @@ describe('no built-in 56-pickle catalogue or invented recipe values in active co
     assert.equal(src.includes('defaultCuringDays: num(r.maturation_days)'), false);
   });
 });
+
+describe('pack size is never assumed', () => {
+  it('parseJarGrams and the forecast engine do not default to 500 g', () => {
+    const batch = read('services/productionBatchEngine.ts');
+    const forecast = read('services/demandForecastingEngine.ts');
+    assert.equal(/return 500;/.test(batch), false);
+    assert.equal(forecast.includes("'500 g'"), false);
+    assert.equal(/defaultPackGrams: 500\b/.test(forecast), false);
+  });
+  it('forecast screen shows the unknown pack size warning', () => {
+    assert.ok(read(FORECAST_SCREEN).includes('Unknown pack size'));
+  });
+});

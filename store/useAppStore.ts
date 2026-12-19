@@ -42,21 +42,14 @@ import {
   validateProcurementRequirementInput,
 } from '@/services/procurementWorkflow';
 import {
-  INITIAL_PLANT_EMPLOYEES,
-  createInitialBatchDraft,
-} from '@/data/mock/productionSeed';
-import {
   addDaysToIsoDate,
   allocateFefoDeductions,
   buildInitialDateHistory,
-  buildScaledAllocations,
   calculateExpectedCuringCompletion,
-  calculatePackagedKgFromLines,
   computeBatchReconciliation,
   computeCuringMetrics,
   createTimelineEvent,
   deriveBatchDatesFromPackaging,
-  estimatePlannedJars,
   evaluateBatchReleaseReadiness,
   evaluateLotEligibility,
   formatQtyWithUnit,
@@ -64,7 +57,6 @@ import {
   getSellableLotsForProductSize,
   getTodayIsoDate,
   isAuthorizedQaApprover,
-  parseJarGrams,
   roundQty,
 } from '@/services/productionBatchEngine';
 import { computeNotebookSummary } from '@/services/notebookExcelService';
@@ -433,7 +425,7 @@ export const useAppStore = create<AppState>()(
       batches: [],
       pickleRecipes: [],
       inventoryLots: [],
-      plantEmployees: INITIAL_PLANT_EMPLOYEES,
+      plantEmployees: [],
       activePlantStaffId: 'emp-8',
       batchCreationDraft: null,
       finishedGoods: [],

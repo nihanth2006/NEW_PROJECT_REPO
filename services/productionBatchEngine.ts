@@ -376,19 +376,25 @@ export function computeCuringMetrics(
   };
 }
 
-export function parseJarGrams(jarSizeLabel: string): number {
+/**
+ * Grams per jar from a size label such as "500 g" or "1 kg".
+ * Returns null when the label has no usable size. Callers must treat null as unknown:
+ * never substitute a default pack size.
+ */
+export function parseJarGrams(jarSizeLabel: string): number | null {
   const lower = (jarSizeLabel || '').toLowerCase();
   const match = lower.match(/(\d+(?:\.\d+)?)\s*(kg|g)/);
   if (match) {
     const val = Number(match[1]);
     return Math.max(50, Math.round(match[2] === 'kg' ? val * 1000 : val));
   }
-  return 500;
+  return null;
 }
 
-export function estimatePlannedJars(targetKg: number, jarSizeLabel: string): number {
+export function estimatePlannedJars(targetKg: number, jarSizeLabel: string): number | null {
   const gramsPerJar = parseJarGrams(jarSizeLabel);
-  return Math.max(1, Math.floor((targetKg * 1000) / Math.max(gramsPerJar, 50)));
+  if (gramsPerJar == null) return null;
+  return Math.max(1, Math.floor((targetKg * 1000) / gramsPerJar));
 }
 
 export function buildInitialDateHistory(params: {
@@ -498,10 +504,12 @@ export function isAuthorizedQaApprover(
 }
 
 export function calculatePackagedKgFromLines(lines: BatchPackagingLine[] = []): number {
-  const totalGrams = lines.reduce(
-    (sum, line) => sum + Math.max(0, line.acceptedJars || 0) * Math.max(50, line.jarGrams || parseJarGrams(line.jarSize)),
-    0
-  );
+  const totalGrams = lines.reduce((sum, line) => {
+    const grams = line.jarGrams || parseJarGrams(line.jarSize);
+    // Unknown pack size: the line is excluded from kg and must be reviewed, not assumed.
+    if (grams == null) return sum;
+    return sum + Math.max(0, line.acceptedJars || 0) * Math.max(50, grams);
+  }, 0);
   return roundQty(totalGrams / 1000);
 }
 

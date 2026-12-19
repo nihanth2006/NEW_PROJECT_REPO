@@ -185,6 +185,19 @@ export default function ManufacturerDemandForecastingScreen() {
           </View>
         ) : (
         <>
+        {forecast.unknownPackSizeProducts.length > 0 ? (
+          <View style={[styles.card, WebGlassStyle.card(20)]}>
+            <FrostedBackdrop intensity={22} />
+            <Text style={styles.stepKicker}>Unknown pack size</Text>
+            <Text style={styles.sourceMeta}>
+              These products have no pack size on record, so their jars are excluded from kg totals. Set the jar size on the product to include them. No pack size has been assumed.
+            </Text>
+            {forecast.unknownPackSizeProducts.map((name) => (
+              <Text key={name} style={styles.sourceMeta}>{name}</Text>
+            ))}
+          </View>
+        ) : null}
+
         {/* HERO SUMMARY */}
         <View style={styles.heroCard}>
           <FrostedBackdrop variant="elevated" intensity={28} />
