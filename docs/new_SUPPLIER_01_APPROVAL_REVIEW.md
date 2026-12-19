@@ -1,6 +1,6 @@
 # Approval review: `new_supplier_01_shipments_invoices_ledger.sql`
 
-Status: **NOT APPLIED to live.** Applied to the local shadow database only. Payments untouched. No Edge Function deployed. No business data modified.
+Status: **`new_supplier_01` APPLIED to live 2026-12-19 after approval; `new_supplier_02` (privacy policy) NOT applied.** Payments untouched. No Edge Function deployed. No business data modified.
 Live facts read (read-only SELECT on project `evinazsokefuaxxgrmob`): `new_supplier_ingredients` has 0 rows; none of the new tables exist; `new_purchase_orders.supplier_confirmed_at` does not exist.
 
 ## 1. Complete SQL

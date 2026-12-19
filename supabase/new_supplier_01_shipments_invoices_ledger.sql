@@ -1,5 +1,6 @@
 -- PicklePro Supplier Module, migration 1 (NON-PAYMENT).
--- STATUS: PROPOSED. Tested only in the local shadow database. NOT applied to live Supabase (needs explicit approval).
+-- STATUS: APPLIED TO LIVE 2026-12-19 after explicit approval (migration name new_supplier_01_shipments_invoices_ledger; the live copy omits
+-- comments only). Verified: see supabase/new_PRODUCTION_READINESS_REPORT.md. The listing-privacy policy is NOT part of this file (see new_supplier_02).
 -- Contents: godown profile columns + delete protection, admin-managed ingredient categories, stock transfers + godown stock
 -- ledger view, supplier order confirmation, shipments with seven sequential delivery stages (plus PREPARING), shipment
 -- history, proof storage, supplier invoices + receivables (read-only link to verified payment history; NO payment processing),

@@ -27,7 +27,7 @@ Phase order from the spec, local/shadow first. Priority: G1+G2 (remove mock fall
 
 ## Status after implementation (non-payment phases)
 
-- Migration `supabase/new_supplier_01_shipments_invoices_ledger.sql`: PROPOSED, applied to the shadow database only. NOT applied to live. Section 10 narrows the existing policy `ingredients_market_read` so suppliers can read only their own listings (manufacturers keep marketplace read); this changes an existing policy and needs explicit approval.
+- Migration `supabase/new_supplier_01_shipments_invoices_ledger.sql`: APPLIED TO LIVE 2026-12-19 (after approval; verified, see supabase/new_PRODUCTION_READINESS_REPORT.md). The listing-privacy policy is split into `new_supplier_02_listing_privacy_policy.sql` and is NOT applied. Section 10 narrows the existing policy `ingredients_market_read` so suppliers can read only their own listings (manufacturers keep marketplace read); this changes an existing policy and needs explicit approval.
 - Shadow tests: `new_supplier_01_tests.sql` 78/78, `new_supplier_02_e2e_tests.sql` 47/47 (open request -> offer -> PO -> credit terms -> supplier accept -> two partial shipments through all stages -> manufacturer receiving -> stock -> close -> invoice -> receipts, plus cross-supplier/customer/manufacturer isolation).
 - Known existing rule: a PO with rejected units stays PARTIALLY_RECEIVED (accepted < ordered) until the manufacturer closes it.
 - Not covered: payments (postponed), Support screen (no contact details supplied), Realtime wiring, visual rendering of the screens (only type-checked and unit/contract tested).
