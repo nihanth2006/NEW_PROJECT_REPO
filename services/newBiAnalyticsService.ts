@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { adaptPreservation, adaptProductionBatch, adaptFinishedLot } from './newManufacturerDataAdapters';
 import {
   invokeSupabaseEdgeFunction,
   isEdgeFunctionUnavailable,
@@ -150,9 +151,9 @@ export async function fetchBiAnalyticsDashboard(
       isVerificationOnly ? Promise.resolve([]) : safeSelectTable('manufacturer_recipes'),
       isVerificationOnly ? Promise.resolve([]) : safeSelectTable('manufacturer_recipe_versions'),
       isVerificationOnly ? Promise.resolve([]) : safeSelectTable('manufacturer_batch_recipe_snapshots'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_preservation_records'),
+      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_batch_preservation'),
       isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_production_batches'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('finished_inventory_lots'),
+      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_finished_batch_stock'),
       safeSelectTable('manufacturer_documents'),
       safeSelectTable('manufacturer_audit_logs'),
     ]);
@@ -178,9 +179,9 @@ export async function fetchBiAnalyticsDashboard(
         recipes,
         recipeVersions,
         batchRecipeSnapshots,
-        preservationRecords,
-        productionBatches,
-        finishedLots,
+        preservationRecords: (preservationRecords ?? []).map(adaptPreservation),
+        productionBatches: (productionBatches ?? []).map(adaptProductionBatch),
+        finishedLots: (finishedLots ?? []).map(adaptFinishedLot),
         manufacturerDocuments,
         auditLogs,
         forecastRecords: [],

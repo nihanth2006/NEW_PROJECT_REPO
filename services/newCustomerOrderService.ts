@@ -59,7 +59,7 @@ export interface ManufacturerBatchOption {
   productId: string | null;
   productName: string;
   sourceTable: string;
-  availableQtyKg: number;
+  availableQtyKg: number | null;
   status: string;
   preservationDate?: string;
   expiryDate?: string;
@@ -690,41 +690,19 @@ export async function fetchManufacturerAvailableBatchesApi(
     const out: ManufacturerBatchOption[] = [];
     const seen = new Set<string>();
 
-    const [presRes, prodRes] = await Promise.all([
-      supabase
-        .from('new_preservation_records')
-        .select('*')
-        .eq('manufacturer_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(100),
-      supabase
-        .from('production_batches')
-        .select('*')
-        .eq('owner_id', userId)
-        .order('created_at', { ascending: false })
-        .limit(100),
-    ]);
+    // Authoritative source: production batches of this manufacturer, with their preservation state.
+    // Quantities are shown only when produced_kg is recorded; nothing is estimated.
+    const { data: batchRows, error: batchErr } = await supabase
+      .from("new_production_batches")
+      .select("id, batch_code, product_id, product_name, produced_kg, status, production_date")
+      .eq("manufacturer_user_id", userId)
+      .in("status", ["MATURING", "QC_PENDING", "NEEDS_REVIEW", "QC_APPROVED"])
+      .order("created_at", { ascending: false })
+      .limit(100);
+    if (batchErr) throw new Error(batchErr.message || "Unable to load manufacturer batches.");
 
-    for (const r of presRes.data ?? []) {
-      const code = String(r.batch_code || '').trim();
-      if (!code || seen.has(code)) continue;
-      if (productId && r.product_id && String(r.product_id) !== productId) continue;
-      seen.add(code);
-      out.push({
-        id: String(r.id),
-        batchNumber: code,
-        productId: r.product_id ?? null,
-        productName: String(r.product_name || 'Pickle Batch'),
-        sourceTable: 'new_preservation_records',
-        availableQtyKg: Number(r.remaining_quantity_kg ?? r.initial_quantity_kg ?? 0),
-        status: String(r.preservation_status || 'IN_PRESERVATION'),
-        preservationDate: r.preservation_start_date ? String(r.preservation_start_date) : undefined,
-        expiryDate: r.expiry_date ? String(r.expiry_date) : undefined,
-      });
-    }
-
-    for (const b of prodRes.data ?? []) {
-      const code = String(b.batch_code || '').trim();
+    for (const b of batchRows ?? []) {
+      const code = String(b.batch_code || "").trim();
       if (!code || seen.has(code)) continue;
       if (productId && b.product_id && String(b.product_id) !== productId) continue;
       seen.add(code);
@@ -732,11 +710,11 @@ export async function fetchManufacturerAvailableBatchesApi(
         id: String(b.id),
         batchNumber: code,
         productId: b.product_id ?? null,
-        productName: String(b.product_name || b.recipe_name || 'Production Batch'),
-        sourceTable: 'production_batches',
-        availableQtyKg: Number(b.total_yield_kg ?? 0),
-        status: String(b.stage || 'ACTIVE'),
-        preservationDate: b.started_at ? String(b.started_at) : undefined,
+        productName: String(b.product_name || "Production Batch"),
+        sourceTable: "new_production_batches",
+        availableQtyKg: b.produced_kg == null ? null : Number(b.produced_kg),
+        status: String(b.status || ""),
+        preservationDate: b.production_date ? String(b.production_date) : undefined,
       });
     }
 

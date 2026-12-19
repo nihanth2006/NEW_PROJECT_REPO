@@ -178,7 +178,7 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
           batchId: chosen.id,
           batchNumber: chosen.batchNumber,
           preservationRecordId:
-            chosen.sourceTable === 'new_preservation_records' ? chosen.id : item.preservationRecordId ?? null,
+            chosen.sourceTable === 'new_production_batches' ? chosen.id : item.preservationRecordId ?? null,
         });
       }
     });
@@ -458,7 +458,7 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
                                         active && styles.batchSelectChipTextActive,
                                       ]}
                                     >
-                                      {b.batchNumber} ({b.availableQtyKg} kg)
+                                      {b.batchNumber} ({b.availableQtyKg != null ? `${b.availableQtyKg} kg produced` : 'quantity not recorded'})
                                     </Text>
                                   </Pressable>
                                 );
