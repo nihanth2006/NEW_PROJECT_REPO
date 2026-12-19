@@ -73,7 +73,7 @@ Scope: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and GEMINI_API_KEY stored as Edge Fu
 | 3c | Customer payment verification, bad signature | BLOCKED | Needs a real pending order. Signature check is in code (`verifyCheckoutSignature`, returns 400 `SIGNATURE_INVALID`). |
 | 3d | Captured-payment success path | BLOCKED | Requires an interactive Razorpay Checkout payment. Cannot be automated here. |
 | 3e | B2B payment creation (`new-b2b-payments` `create`) | BLOCKED | No live purchase orders exist. Needs a PO in AWAITING_PAYMENT with a conversation and quotation. |
-| 4 | Notebook OCR end to end | PASS (after fix) | First call returned 502 `OCR_PROVIDER_ERROR` path. Gemini answered 404: `gemini-2.0-flash` is retired. Fixed by trying `GEMINI_MODEL` if set, then `gemini-3.8-flash`, then `gemini-2.5-flash`. Re-test returned HTTP 200 with 3 correctly parsed rows from the test ledger. |
+| 4 | Notebook OCR end to end | PASS (after fix) | First call returned 502 `OCR_MODEL_UNAVAILABLE` (Gemini 404).: `gemini-2.0-flash` is retired. Fixed by trying `GEMINI_MODEL` if set, then `gemini-3.8-flash`, then `gemini-2.5-flash`. Re-test returned HTTP 200 with 3 correctly parsed rows from the test ledger. |
 | 5 | Missing env-var references | PASS | Code reads only the 5 secret names above plus SUPABASE_* (auto-provided). Names match the stored secrets exactly. |
 | 6 | Functions target the correct project | PASS | No hardcoded project ref in `supabase/functions/`. All functions use the project's own `SUPABASE_URL`. |
 | 7 | No webhook work | PASS | `new-razorpay-webhook` untouched. |
