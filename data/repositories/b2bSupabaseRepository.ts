@@ -381,6 +381,11 @@ function mapMfgComplaint(r: any): ManufacturerComplaint {
   };
 }
 
+/** Retired legacy table: no request is sent; the result carries the same error shape the missing table gave before. */
+function retiredLegacyTable(_table: string): Promise<{ data: any[] | null; error: { message: string } | null }> {
+  return Promise.resolve({ data: null, error: { message: 'Legacy table retired; use the new_* backend.' } });
+}
+
 function mapAuditLog(r: any): AuditLogEntry {
   return {
     id: r.id,
@@ -610,20 +615,20 @@ export const b2bSupabaseRepository = {
         notifRes,
         procReqRes,
       ] = await Promise.all([
-        supabase.from('supplier_ingredients').select('*').order('created_at', { ascending: false }),
-        supabase.from('quotations').select('*').order('created_at', { ascending: false }),
-        supabase.from('supplier_orders').select('*').order('created_at', { ascending: false }),
-        supabase.from('shipments').select('*').order('created_at', { ascending: false }),
-        supabase.from('quality_records').select('*').order('created_at', { ascending: false }),
-        supabase.from('invoices').select('*').order('created_at', { ascending: false }),
-        supabase.from('production_batches').select('*').order('created_at', { ascending: false }),
-        supabase.from('finished_goods').select('*').order('created_at', { ascending: false }),
-        supabase.from('manufacturer_complaints').select('*').order('created_at', { ascending: false }),
-        supabase.from('audit_logs').select('*').order('created_at', { ascending: false }),
-        supabase.from('conversations').select('*').order('created_at', { ascending: true }),
-        supabase.from('chat_messages').select('*').order('created_at', { ascending: true }),
+        retiredLegacyTable('supplier_ingredients'),
+        retiredLegacyTable('quotations'),
+        retiredLegacyTable('supplier_orders'),
+        retiredLegacyTable('shipments'),
+        retiredLegacyTable('quality_records'),
+        retiredLegacyTable('invoices'),
+        retiredLegacyTable('production_batches'),
+        retiredLegacyTable('finished_goods'),
+        retiredLegacyTable('manufacturer_complaints'),
+        retiredLegacyTable('audit_logs'),
+        retiredLegacyTable('conversations'),
+        retiredLegacyTable('chat_messages'),
         supabase.from('notifications').select('*').order('created_at', { ascending: false }),
-        supabase.from('procurement_requests').select('*').order('created_at', { ascending: false }),
+        retiredLegacyTable('procurement_requests'),
       ]);
 
       // Optional Phase 1 & Phase 2 production tables (gracefully ignored if migration has not run yet)
@@ -637,15 +642,15 @@ export const b2bSupabaseRepository = {
 
       try {
         const [recRes, recIngRes, recStgRes, lotsRes, empRes, dhRes, finLotsRes, evtRes, nbRes] = await Promise.all([
-          supabase.from('pickle_recipes').select('*').order('created_at', { ascending: true }),
-          supabase.from('recipe_ingredients').select('*').order('sort_order', { ascending: true }),
-          supabase.from('recipe_stages').select('*').order('stage_number', { ascending: true }),
-          supabase.from('manufacturer_inventory_lots').select('*').order('material_name', { ascending: true }),
-          supabase.from('manufacturer_employees').select('*').eq('is_active', true),
-          supabase.from('batch_date_history').select('*').order('recorded_at', { ascending: false }),
-          supabase.from('finished_inventory_lots').select('*').order('expiry_date', { ascending: true }),
-          supabase.from('batch_timeline_events').select('*').order('recorded_at', { ascending: false }),
-          supabase.from('notebook_digitizations').select('*').order('created_at', { ascending: false }),
+          retiredLegacyTable('pickle_recipes'),
+          retiredLegacyTable('recipe_ingredients'),
+          retiredLegacyTable('recipe_stages'),
+          retiredLegacyTable('manufacturer_inventory_lots'),
+          retiredLegacyTable('manufacturer_employees'),
+          retiredLegacyTable('batch_date_history'),
+          retiredLegacyTable('finished_inventory_lots'),
+          retiredLegacyTable('batch_timeline_events'),
+          retiredLegacyTable('notebook_digitizations'),
         ]);
 
         if (!recRes.error && Array.isArray(recRes.data) && recRes.data.length > 0) {
