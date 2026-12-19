@@ -82,3 +82,59 @@ test('mapBatchResult exposes batchId as id, the field the frontend reads', async
   assert.equal(m.batchCode, 'PB-1');
   assert.equal(mapBatchResult(null).id, null);
 });
+
+test('action sets: every B2B action is either implemented or explicitly not implemented, and gated by role', async () => {
+  const r = await import('../supabase/functions/new-procurement/newProcurementRules');
+  for (const a of ['registered_fpos', 'supplier_inbox', 'respond_request', 'dispatch_request', 'mark_viewed', 'listing_respond']) {
+    assert.equal(r.parseAction(a), a, `${a} must be a known action`);
+  }
+  assert.deepEqual([...r.NOT_IMPLEMENTED_ACTIONS].sort(), ['dispatch_request', 'listing_respond', 'mark_viewed']);
+  assert.equal(r.MANUFACTURER_ACTIONS.has('registered_fpos'), true);
+  assert.equal(r.SUPPLIER_ACTIONS.has('respond_request'), true);
+  assert.equal(r.MANUFACTURER_ACTIONS.has('respond_request'), false);
+});
+
+test('mapNotificationRow matches mapNotification field names', async () => {
+  const { mapNotificationRow } = await import('../supabase/functions/new-procurement/newProcurementRules');
+  const m = mapNotificationRow({ id: 'n1', role: 'supplier', icon: 'x', title: 'T', body: 'B', created_at: '2026-12-19T10:15:00Z', target_route: '/r', unread: true });
+  assert.deepEqual(m, { id: 'n1', role: 'supplier', icon: 'x', title: 'T', body: 'B', time_label: '2026-12-19 10:15', target_route: '/r', unread: true });
+});
+
+test('mapRequirementToRecipient uses requirement id as recipient id and maps status labels', async () => {
+  const { mapRequirementToRecipient } = await import('../supabase/functions/new-procurement/newProcurementRules');
+  const m = mapRequirementToRecipient({
+    id: 'req-1', manufacturer_user_id: 'm', manufacturer_business_name: 'Test Pickles', supplier_user_id: 's', supplier_business_name: 'Test FPO',
+    ingredient_name: 'Mustard', required_quality_grade: 'Grade A', required_quantity_kg: '40', desired_delivery_date: '2027-01-05',
+    manufacturer_delivery_location: 'Guntur', supplier_city: 'Chittoor', supplier_state: 'AP', additional_requirements: '', status: 'pending', supplier_response_note: '', created_at: 'c', updated_at: 'u',
+  });
+  assert.equal(m.id, 'req-1');
+  assert.equal(m.request_id, 'req-1');
+  assert.equal(m.raw_material, 'Mustard');
+  assert.equal(m.required_quantity, 40);
+  assert.equal(m.status, 'NEW');
+  assert.equal(m.delivery_city_state, 'Chittoor, AP');
+});
+
+test('mapQuotationToQuote maps quotation statuses and uses conversation names', async () => {
+  const { mapQuotationToQuote } = await import('../supabase/functions/new-procurement/newProcurementRules');
+  const q = mapQuotationToQuote(
+    { id: 'quo_1', conversation_id: 'c1', manufacturer_user_id: 'm', supplier_user_id: 's', material_name: 'Mustard', required_quantity: 40, unit: 'kg', required_grade: 'Grade A', expected_price: 80, quoted_price_per_unit: 75, status: 'Quoted', created_at: 'c', updated_at: 'u' },
+    { manufacturerName: 'Test Pickles', supplierName: 'Test FPO' },
+  );
+  assert.equal(q.id, 'quo_1');
+  assert.equal(q.fpo_name, 'Test FPO');
+  assert.equal(q.manufacturer_name, 'Test Pickles');
+  assert.equal(q.status, 'QUOTED');
+  assert.equal(q.quoted_price_per_unit, 75);
+  assert.equal(mapQuotationToQuote({ id: 'x', manufacturer_user_id: 'm', supplier_user_id: 's', material_name: 'a', required_quantity: 1, unit: 'kg', status: 'Sent', created_at: 'c' }).status, 'REQUESTED');
+});
+
+test('mapSupplierDirectoryRow is summary-only and never claims inventory it does not have', async () => {
+  const { mapSupplierDirectoryRow } = await import('../supabase/functions/new-procurement/newProcurementRules');
+  const m = mapSupplierDirectoryRow({ supplier_user_id: 's', supplier_name: 'Test FPO', city: 'Chittoor', state: 'AP', supplier_type: '', active_listings: '3', ingredient_names: ['Mustard'] });
+  assert.equal(m.org_name, 'Test FPO');
+  assert.equal(m.supplier_type, 'Farmer Producer Organization');
+  assert.deepEqual(m.inventory, []);
+  assert.equal(m.summary_only, true);
+  assert.equal(m.active_listings, 3);
+});

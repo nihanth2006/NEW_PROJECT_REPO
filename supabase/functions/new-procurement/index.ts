@@ -7,13 +7,22 @@ import { HttpError, callRpc, getAdminClient, handleError, json, preflight, readB
 import {
   MANUFACTURER_ACTIONS,
   SUPPLIER_ACTIONS,
-  mapLotRow,
+  isUuid,
   mapBatchResult,
+  mapLotRow,
+  mapNotificationRow,
+  mapQuotationToQuote,
   mapRequirementRow,
+  mapRequirementToQuote,
+  mapRequirementToRecipient,
+  mapSupplierDirectoryRow,
   parseAction,
   validateProductionInput,
   validateRequirementId,
 } from './newProcurementRules.ts';
+
+const REQUIREMENT_COLUMNS_FULL =
+  'id, manufacturer_user_id, manufacturer_business_name, supplier_user_id, supplier_business_name, ingredient_name, required_quantity_kg, required_quality_grade, desired_delivery_date, manufacturer_delivery_location, additional_requirements, supplier_city, supplier_state, status, supplier_response_note, created_at, updated_at';
 
 const REQUIREMENT_COLUMNS =
   'id, supplier_user_id, supplier_business_name, manufacturer_business_name, ingredient_name, required_quantity_kg, required_quality_grade, desired_delivery_date, manufacturer_delivery_location, status, supplier_response_note, created_at';
@@ -46,16 +55,16 @@ Deno.serve(async (req) => {
     const action = parseAction(body.action);
     if (!action) throw new HttpError(400, 'Unknown procurement action.');
 
-    const admin = getAdminClient();
-
     // Role gate, checked from server-side records, never from the request body.
+    // The service-role client is created only where a role check needs it.
     if (MANUFACTURER_ACTIONS.has(action)) {
+      const admin = getAdminClient();
       const { data: mfgRow, error: mfgErr } = await admin.rpc('new_mfg_manufacturer_info', { p_user_id: user.id });
       if (mfgErr) throw new HttpError(500, 'Unexpected server error.');
       const mfg = Array.isArray(mfgRow) ? mfgRow[0] : mfgRow;
       if (!mfg?.approved) throw new HttpError(403, 'Only approved manufacturers can use this action.');
     } else if (SUPPLIER_ACTIONS.has(action)) {
-      if (!(await isApprovedSupplier(admin, user.id))) {
+      if (!(await isApprovedSupplier(getAdminClient(), user.id))) {
         throw new HttpError(403, 'Only approved suppliers can use this action.');
       }
     }
@@ -164,6 +173,96 @@ Deno.serve(async (req) => {
           items: requirements.map((r: any) => mapRequirementRow(r, withPo.has(r.id))),
         });
       }
+      case 'registered_fpos': {
+        // new_supplier_directory: approved suppliers only, summary fields only (no PII, no inventory detail).
+        const search = typeof body.search === 'string' ? body.search.trim().slice(0, 100) : '';
+        const { data: rows, error } = await userClient.rpc('new_supplier_directory', { p_search: search });
+        if (error) throw rpcError(error);
+        return json(200, { ok: true, fpos: (Array.isArray(rows) ? rows : []).map((r: any) => mapSupplierDirectoryRow(r)) });
+      }
+
+      case 'supplier_inbox': {
+        // Everything is read under the caller's RLS. A manufacturer caller simply receives no supplier-side rows.
+        const [notifRes, reqRes, quoRes] = await Promise.all([
+          userClient
+            .from('notifications')
+            .select('id, role, icon, title, body, created_at, target_route, unread')
+            .eq('user_id', user.id)
+            .order('created_at', { ascending: false })
+            .limit(100),
+          userClient
+            .from('new_manufacturer_requirements')
+            .select(REQUIREMENT_COLUMNS_FULL)
+            .eq('supplier_user_id', user.id)
+            .order('created_at', { ascending: false })
+            .limit(200),
+          userClient
+            .from('new_business_chat_quotations')
+            .select('*')
+            .eq('supplier_user_id', user.id)
+            .order('created_at', { ascending: false })
+            .limit(200),
+        ]);
+        if (notifRes.error) throw rpcError(notifRes.error);
+        if (reqRes.error) throw rpcError(reqRes.error);
+        if (quoRes.error) throw rpcError(quoRes.error);
+
+        const quotes = quoRes.data ?? [];
+        const convIds = [...new Set(quotes.map((q: any) => String(q.conversation_id)))];
+        const names = new Map<string, { manufacturerName: string; supplierName: string }>();
+        if (convIds.length > 0) {
+          const { data: convs, error: convErr } = await userClient
+            .from('new_business_conversations')
+            .select('id, manufacturer_name, supplier_name')
+            .in('id', convIds);
+          if (convErr) throw rpcError(convErr);
+          for (const c of convs ?? []) {
+            names.set(String(c.id), { manufacturerName: c.manufacturer_name, supplierName: c.supplier_name });
+          }
+        }
+
+        return json(200, {
+          ok: true,
+          notifications: (notifRes.data ?? []).map((n: any) => mapNotificationRow(n)),
+          recipients: (reqRes.data ?? []).map((r: any) => mapRequirementToRecipient(r)),
+          quotes: quotes.map((q: any) => mapQuotationToQuote(q, names.get(String(q.conversation_id)) ?? {})),
+          // procurementNotifications is intentionally omitted: no procurement-event rows exist in public.notifications.
+        });
+      }
+
+      case 'respond_request': {
+        // Accept / decline a manufacturer requirement. Quoting a price is not implemented here.
+        const id = body.recipientId;
+        if (!isUuid(id)) throw new HttpError(400, 'recipientId must be a valid UUID.');
+        const decision = String(body.action ?? body.decision ?? '').toUpperCase();
+        if (decision === 'QUOTE') {
+          throw new HttpError(501, 'Quoting a price for a requirement is not implemented yet.', { code: 'NOT_IMPLEMENTED', action: 'QUOTE' });
+        }
+        if (decision !== 'ACCEPT' && decision !== 'DECLINE') throw new HttpError(400, 'action must be ACCEPT or DECLINE.');
+        const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
+        // The database enforces that only the requirement's supplier may respond and only from valid states.
+        await callRpc(userClient, 'new_confirm_requirement_and_reserve_stock', {
+          p_requirement_id: id,
+          p_action: decision === 'ACCEPT' ? 'confirm' : 'reject',
+          p_supplier_note: note,
+        });
+        const { data: row, error } = await userClient
+          .from('new_manufacturer_requirements')
+          .select(REQUIREMENT_COLUMNS_FULL)
+          .eq('id', id)
+          .maybeSingle();
+        if (error) throw rpcError(error);
+        if (!row) throw new HttpError(404, 'Requirement not found.');
+        return json(200, { ok: true, quote: mapRequirementToQuote(row) });
+      }
+
+      case 'dispatch_request':
+      case 'mark_viewed':
+      case 'listing_respond': {
+        // No equivalent operation exists in the new_* schema yet. Reported explicitly, never as success.
+        throw new HttpError(501, `The ${action} operation is not implemented yet.`, { code: 'NOT_IMPLEMENTED', action });
+      }
+
     }
   } catch (err) {
     return handleError(err);

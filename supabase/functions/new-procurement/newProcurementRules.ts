@@ -7,6 +7,12 @@ export const PROCUREMENT_ACTIONS = [
   'list_inventory',
   'create_production_batch',
   'supplier_requests',
+  'registered_fpos',
+  'supplier_inbox',
+  'respond_request',
+  'dispatch_request',
+  'mark_viewed',
+  'listing_respond',
 ] as const;
 
 export type ProcurementAction = (typeof PROCUREMENT_ACTIONS)[number];
@@ -16,9 +22,20 @@ export const MANUFACTURER_ACTIONS: ReadonlySet<ProcurementAction> = new Set<Proc
   'po_from_requirement',
   'list_inventory',
   'create_production_batch',
+  'registered_fpos',
 ]);
 
-export const SUPPLIER_ACTIONS: ReadonlySet<ProcurementAction> = new Set<ProcurementAction>(['supplier_requests']);
+export const SUPPLIER_ACTIONS: ReadonlySet<ProcurementAction> = new Set<ProcurementAction>([
+  'supplier_requests',
+  'respond_request',
+]);
+
+/** Actions with no backend equivalent. They return HTTP 501 NOT_IMPLEMENTED, never a fake success. */
+export const NOT_IMPLEMENTED_ACTIONS: ReadonlySet<ProcurementAction> = new Set<ProcurementAction>([
+  'dispatch_request',
+  'mark_viewed',
+  'listing_respond',
+]);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const PRODUCT_ID_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/;
@@ -175,5 +192,160 @@ export function mapBatchResult(raw: unknown) {
     batchCode: typeof r.batchCode === 'string' ? r.batchCode : null,
     status: typeof r.status === 'string' ? r.status : null,
     eligibleDate: typeof r.eligibleDate === 'string' ? r.eligibleDate : null,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Adapters for the B2B procurement contracts used by data/repositories/b2bSupabaseRepository.ts.
+// The frontend mappers (mapNotification, mapFpoRequestRecipient, mapFpoQuote, mapRpcFpoRow) read the field names
+// returned here, so the adaptation lives on the server and the frontend needs no change.
+// ---------------------------------------------------------------------------------------------------------------
+
+export const FPO_REQUIREMENT_STATUS_LABEL: Record<string, string> = {
+  pending: 'NEW',
+  in_discussion: 'IN_DISCUSSION',
+  confirmed: 'ACCEPTED',
+  rejected: 'DECLINED',
+  cancelled: 'CANCELLED',
+  fulfilled: 'FULFILLED',
+};
+
+export const QUOTATION_STATUS_LABEL: Record<string, string> = {
+  Draft: 'DRAFT',
+  Sent: 'REQUESTED',
+  Viewed: 'VIEWED',
+  Quoted: 'QUOTED',
+  Negotiating: 'NEGOTIATING',
+  Accepted: 'ACCEPTED',
+  Rejected: 'DECLINED',
+  Expired: 'EXPIRED',
+};
+
+export interface NotificationRow {
+  id: string;
+  role: string | null;
+  icon: string | null;
+  title: string | null;
+  body: string | null;
+  created_at: string;
+  target_route: string | null;
+  unread: boolean | null;
+}
+
+/** public.notifications row -> AppNotification (mapNotification). */
+export function mapNotificationRow(row: NotificationRow) {
+  return {
+    id: row.id,
+    role: row.role ?? '',
+    icon: row.icon ?? 'notifications-outline',
+    title: row.title ?? '',
+    body: row.body ?? '',
+    time_label: String(row.created_at ?? '').slice(0, 16).replace('T', ' '),
+    target_route: row.target_route ?? '/shared/notifications',
+    unread: Boolean(row.unread),
+  };
+}
+
+/** new_manufacturer_requirements row -> FpoRequestRecipient (mapFpoRequestRecipient). The requirement id is the recipient id. */
+export function mapRequirementToRecipient(row: Record<string, any>) {
+  return {
+    id: String(row.id),
+    request_id: String(row.id),
+    manufacturer_id: String(row.manufacturer_user_id),
+    manufacturer_name: row.manufacturer_business_name ?? 'Manufacturer',
+    fpo_id: String(row.supplier_user_id),
+    fpo_name: row.supplier_business_name ?? 'Registered FPO',
+    raw_material: row.ingredient_name,
+    quality_grade: row.required_quality_grade,
+    required_quantity: Number(row.required_quantity_kg) || 0,
+    unit: 'kg',
+    max_price_per_unit: 0,
+    required_delivery_date: row.desired_delivery_date ?? '',
+    delivery_address: row.manufacturer_delivery_location ?? '',
+    delivery_city_state: [row.supplier_city, row.supplier_state].filter(Boolean).join(', '),
+    notes: row.additional_requirements ?? '',
+    match_score: 0,
+    eligibility_status: 'eligible',
+    eligibility_summary: '',
+    status: FPO_REQUIREMENT_STATUS_LABEL[row.status] ?? String(row.status ?? '').toUpperCase(),
+    supplier_note: row.supplier_response_note ?? '',
+    created_at: row.created_at,
+    updated_at: row.updated_at ?? row.created_at,
+  };
+}
+
+/** new_business_chat_quotations row -> FpoMarketplaceQuote (mapFpoQuote). */
+export function mapQuotationToQuote(row: Record<string, any>, names: { manufacturerName?: string; supplierName?: string } = {}) {
+  return {
+    id: String(row.id),
+    request_id: row.open_request_id ?? null,
+    recipient_id: row.requirement_id ?? null,
+    listing_id: null,
+    manufacturer_id: String(row.manufacturer_user_id),
+    manufacturer_name: names.manufacturerName ?? 'Manufacturer',
+    fpo_id: String(row.supplier_user_id),
+    fpo_name: names.supplierName ?? 'Registered FPO',
+    initiated_by: 'manufacturer',
+    raw_material: row.material_name,
+    quality_grade: row.quoted_grade ?? row.required_grade ?? '',
+    quantity: Number(row.required_quantity) || 0,
+    unit: row.unit,
+    target_price_per_unit: row.expected_price ?? null,
+    quoted_price_per_unit: row.quoted_price_per_unit ?? null,
+    delivery_charge: 0,
+    delivery_by: row.delivery_commitment ?? '',
+    packaging: '',
+    payment_terms: '',
+    notes: row.additional_terms ?? row.additional_requirements ?? '',
+    status: QUOTATION_STATUS_LABEL[row.status] ?? String(row.status ?? 'REQUESTED').toUpperCase(),
+    created_at: row.created_at,
+    updated_at: row.updated_at ?? row.created_at,
+  };
+}
+
+/** A requirement after a supplier accepts or declines it, shaped as an FpoMarketplaceQuote for respond_request. */
+export function mapRequirementToQuote(row: Record<string, any>) {
+  return {
+    id: String(row.id),
+    request_id: String(row.id),
+    recipient_id: String(row.id),
+    listing_id: null,
+    manufacturer_id: String(row.manufacturer_user_id),
+    manufacturer_name: row.manufacturer_business_name ?? 'Manufacturer',
+    fpo_id: String(row.supplier_user_id),
+    fpo_name: row.supplier_business_name ?? 'Registered FPO',
+    initiated_by: 'manufacturer',
+    raw_material: row.ingredient_name,
+    quality_grade: row.required_quality_grade,
+    quantity: Number(row.required_quantity_kg) || 0,
+    unit: 'kg',
+    delivery_charge: 0,
+    delivery_by: '',
+    packaging: '',
+    payment_terms: '',
+    notes: row.supplier_response_note ?? '',
+    status: FPO_REQUIREMENT_STATUS_LABEL[row.status] ?? String(row.status ?? '').toUpperCase(),
+    created_at: row.created_at,
+    updated_at: row.updated_at ?? row.created_at,
+  };
+}
+
+/** new_supplier_directory row -> RegisteredFpoRecord summary (mapRpcFpoRow). Inventory and listings are not included. */
+export function mapSupplierDirectoryRow(row: Record<string, any>) {
+  return {
+    id: String(row.supplier_user_id),
+    org_name: row.supplier_name ?? 'Verified Supplier',
+    supplier_type: row.supplier_type || 'Farmer Producer Organization',
+    city: row.city ?? '',
+    state: row.state ?? '',
+    verification_status: 'Verified',
+    active_listings: Number(row.active_listings) || 0,
+    ingredient_names: Array.isArray(row.ingredient_names) ? row.ingredient_names : [],
+    inventory: [],
+    listings: [],
+    quotations: [],
+    quality_records: [],
+    shipments: [],
+    summary_only: true,
   };
 }
