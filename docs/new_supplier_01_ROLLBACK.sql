@@ -53,10 +53,7 @@ alter table public.supplier_profiles drop constraint if exists supplier_profiles
 alter table public.supplier_profiles add constraint supplier_profiles_supplier_type_check
   check (supplier_type = any (array['Farmer Producer Organization','Agricultural Cooperative','Individual Farmer']));
 
--- privacy policy back to the pre-migration definition (see also policy-only rollback)
-drop policy if exists ingredients_market_read on public.new_supplier_ingredients;
-create policy ingredients_market_read on public.new_supplier_ingredients for select to authenticated
-  using (is_active and ((select public.is_approved_manufacturer()) or (select public.is_approved_supplier())));
+-- (listing-privacy policy is in new_supplier_02_listing_privacy_policy.sql, with its own rollback)
 commit;
 
 -- ------------------------------------------------------------------

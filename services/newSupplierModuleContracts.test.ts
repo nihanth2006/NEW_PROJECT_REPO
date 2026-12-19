@@ -103,4 +103,12 @@ describe('supplier module contracts', () => {
     const tabs = read('app/supplier/(tabs)/_layout.tsx');
     assert.equal((tabs.match(/<Tabs\.Screen/g) ?? []).length, 4);
   });
+
+  it('privacy policy lives in its own migration; the ops migration does not touch it', () => {
+    const ops = read('supabase/new_supplier_01_shipments_invoices_ledger.sql');
+    const pol = read('supabase/new_supplier_02_listing_privacy_policy.sql');
+    assert.ok(!/ingredients_market_read/.test(ops));
+    assert.ok(/create policy ingredients_market_read on public\.new_supplier_ingredients/.test(pol));
+    assert.ok(!/create (table|function)|alter table|grant |revoke /.test(pol));
+  });
 });

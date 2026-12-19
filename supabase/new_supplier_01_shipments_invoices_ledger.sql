@@ -642,12 +642,3 @@ grant execute on function public.new_update_godown_and_sync_ingredients(uuid, te
 alter table public.supplier_profiles drop constraint if exists supplier_profiles_supplier_type_check;
 alter table public.supplier_profiles add constraint supplier_profiles_supplier_type_check
   check (supplier_type in ('Farmer Producer Organization', 'Agricultural Cooperative', 'Individual Farmer', 'Registered Supplier Business'));
-
--- ---------------------------------------------------------------------
--- 10. Supplier privacy: a supplier may read ONLY its own listings. The previous policy let every approved supplier read all
---     other suppliers' active listings (prices, quantities, godown addresses). Manufacturers keep marketplace read access.
---     Narrowing change to an existing policy - needs explicit approval when applied to live.
--- ---------------------------------------------------------------------
-drop policy if exists ingredients_market_read on public.new_supplier_ingredients;
-create policy ingredients_market_read on public.new_supplier_ingredients for select to authenticated
-  using (is_active and (select public.is_approved_manufacturer()));

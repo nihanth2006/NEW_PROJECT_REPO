@@ -4,7 +4,7 @@ Status: **NOT APPLIED to live.** Applied to the local shadow database only. Paym
 Live facts read (read-only SELECT on project `evinazsokefuaxxgrmob`): `new_supplier_ingredients` has 0 rows; none of the new tables exist; `new_purchase_orders.supplier_confirmed_at` does not exist.
 
 ## 1. Complete SQL
-`supabase/new_supplier_01_shipments_invoices_ledger.sql` (653 lines, additive except where listed in section 2 as CHANGED). Rollback: `supabase/new_supplier_01_ROLLBACK.sql`.
+`supabase/new_supplier_01_shipments_invoices_ledger.sql` (sections 0-9, additive except where listed in section 2 as CHANGED). Rollback: `docs/new_supplier_01_ROLLBACK.sql`.
 
 ## 2. Everything it changes
 | # | Object | Kind | Change |
@@ -29,7 +29,7 @@ Live facts read (read-only SELECT on project `evinazsokefuaxxgrmob`): `new_suppl
 | 7 | grants | new objects only | anon: nothing; authenticated: SELECT (admin write on categories via RLS); writes only via RPCs; service_role all; TRUNCATE/REFERENCES/TRIGGER (and MAINTAIN on PG17) revoked from clients; RPC EXECUTE to authenticated only |
 | 8 | `new_update_godown_and_sync_ingredients()` | function (new) | the Supplier Hub already calls this name; it exists in no migration, so godown edit is currently broken on live |
 | 9 | `supplier_profiles_supplier_type_check` | constraint CHANGED | widened: adds `'Registered Supplier Business'`; existing rows stay valid |
-| 10 | `ingredients_market_read` on `new_supplier_ingredients` | policy CHANGED | see section 3 |
+| - | `ingredients_market_read` on `new_supplier_ingredients` | policy CHANGED | NOT in this file any more: split into `supabase/new_supplier_02_listing_privacy_policy.sql` (see section 3) |
 
 Not touched: payment tables, payment RPCs, Razorpay objects, Edge Functions, secrets, existing business rows.
 
@@ -68,10 +68,10 @@ Caveat: shadow is Postgres 16, not the live Postgres 17 engine; MAINTAIN revoke 
 ## 8. Is the migration required for the new supplier screens?
 - Sections 0-9: **required** for Orders confirm/shipments/Deliveries, Invoices/receivables, Godown ledger/transfers/detail/edit, admin categories, FPO/Registered Supplier registration type. Without them those screens call RPCs/tables that do not exist on live and show errors (never mock data).
 - Section 10 (the privacy policy): **not required** by any screen or workflow. Screens only read the supplier's own listings; manufacturers use the marketplace. It is a security hardening and can be applied separately.
-- Recommendation: split. Apply sections 0-9 first (all additive/widening), then section 10 as its own migration after you review the matrix above. I have not split the file until you decide.
+- Split done (approved): `new_supplier_01...sql` = sections 0-9, `new_supplier_02_listing_privacy_policy.sql` = the policy only. Apply 01 first; 02 only on separate approval.
 
 ## 9. Rollback
-- Full: `supabase/new_supplier_01_ROLLBACK.sql`. It aborts, changing nothing, if any new table/bucket/Registered-Supplier row holds data. Syntax and execution validated on shadow inside a rolled-back transaction.
+- Full: `docs/new_supplier_01_ROLLBACK.sql`. It aborts, changing nothing, if any new table/bucket/Registered-Supplier row holds data. Syntax and execution validated on shadow inside a rolled-back transaction.
 - Policy-only (data safe, always possible): re-create the old policy shown in section 3 (also commented at the bottom of the rollback file).
 - Live has 0 listings and none of the new tables, so a full rollback today would lose nothing; after use, prefer policy-only and a forward fix.
 
