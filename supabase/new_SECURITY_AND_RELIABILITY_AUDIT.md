@@ -33,7 +33,10 @@ Method: read-only SQL against live project `evinazsokefuaxxgrmob` + shadow datab
 **If production data is corrupted**: stop writes (disable the affected Edge Function by redeploying a 503 stub), identify the last good time from `new_order_status_history` / audit logs, restore to a new project at that time, export only the affected tables, and re-import with a reviewed script. Do not restore over production without your explicit approval.
 **Edge Functions and code** are in git; **secrets** are not and must be re-entered from your password manager after a project rebuild.
 
-## 4. Items needing approval (nothing applied)
-- `new_stage5_02_rls_initplan.sql` (22 policies, behaviour proven identical)
-- `new_stage5_03_revoke_dangerous_table_privileges.sql` (F1)
+## 4. Applied live after your approval ("Apply both migrations")
+- `new_stage5_02_rls_initplan` and `new_stage5_03_revoke_dangerous_table_privileges`. Live verification (rolled back): 0 policies with unwrapped `auth.uid()`; `auth_rls_initplan` advisor lint gone; customer sees 15 orders, attacker 0, manufacturer 0, verification admin and super admin 15, anon denied (42501); catalog 56 products for everyone; TRUNCATE denied (42501) for customer, manufacturer, verification admin, attacker, super admin and anon; 0 dangerous grants on the 53 base tables.
+- Residual: 24 grants remain on the 4 views (harmless; fix in `new_stage5_04_revoke_view_privileges.sql`, pending).
+
+## 5. Items still needing approval
+- `new_stage5_04_revoke_view_privileges.sql` (view privileges)
 - Decide on F2 (user hard-delete policy) and F3 (CORS allowlist).

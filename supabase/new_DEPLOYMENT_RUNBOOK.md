@@ -19,10 +19,10 @@ Unverified: a real CI run (needs the `SUPABASE_ACCESS_TOKEN` secret) and that th
 Note: live `new-customer-orders` runs an `index.js` entrypoint; the repo has `index.ts`. Compare before redeploying.
 
 ## 3. Migration inventory
-Applied live (51 versions, last = `new_stage5_01_fk_indexes`): phase1 ×6, customer ×11, mfg ×11, recipe_master ×16, security_01,
+Applied live (53 versions, last = `new_stage5_03_revoke_dangerous_table_privileges`): phase1 ×6, customer ×11, mfg ×11, recipe_master ×16, security_01,
 mapping_01, recipe_workflow_01, stage1_01, stage2_01, stage3_01.
 Applied live after approval: `new_stage5_01_fk_indexes.sql` (59 indexes; live check: 0 unindexed FKs, 0 invalid indexes).
-Not yet written, needs a decision: rewriting 22 RLS policies to `(select auth.uid())` (advisor WARN), and the AMOUNT_MISMATCH audit-row fix
+Pending: `new_stage5_04_revoke_view_privileges.sql` (view privileges); the AMOUNT_MISMATCH audit-row fix (payment work, deferred).
 (insert is rolled back by the RAISE in `new_mark_order_paid`).
 
 ## 4. Rollback

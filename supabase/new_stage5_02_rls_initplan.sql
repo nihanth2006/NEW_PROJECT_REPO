@@ -1,5 +1,5 @@
 -- PicklePro Stage 5 — RLS initplan optimisation (advisor lint 0003_auth_rls_initplan, 22 policies).
--- STATUS: PROPOSED. NOT applied to live Supabase. Apply only after explicit approval.
+-- STATUS: APPLIED to live Supabase (user-approved "Apply both migrations"); verified: 0 policies with unwrapped auth.uid(), advisor lint cleared, persona access unchanged.
 -- Rewrites ONLY `auth.uid()` -> `(select auth.uid())` inside the 22 flagged policies so Postgres evaluates it once per statement,
 -- not once per row. Same roles, same command, same permissive mode, identical logic: authorization behaviour is unchanged.
 -- is_admin()/new_is_my_fulfillment() are intentionally left as they are (not flagged; unchanged semantics).
