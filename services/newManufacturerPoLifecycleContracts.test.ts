@@ -44,8 +44,9 @@ describe('manufacturer PO lifecycle contracts', () => {
 
   it('demand forecasting no longer reads supplierOrders from the mock store', () => {
     const src = read('app/manufacturer/demand-forecasting.tsx');
-    assert.equal(src.includes('s.supplierOrders'), false);
-    assert.match(src, /loadManufacturerIncomingSupplierOrders/);
+    assert.equal(/\(s\) => s\.supplierOrders\b/.test(src), false);
+    assert.match(src, /loadManufacturerForecastInputs/);
+    assert.match(read('services/newManufacturerForecastInputService.ts'), /loadManufacturerIncomingSupplierOrders/);
   });
 
   it('incoming PO mapping reads new_purchase_orders scoped to the manufacturer', () => {

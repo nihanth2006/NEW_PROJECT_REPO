@@ -8,10 +8,14 @@ import {
   View,
 } from 'react-native';
 import { useRouter, useFocusEffect } from 'expo-router';
-import { supabase } from '@/lib/supabase';
 import { newMfgBackend } from '@/services/newMfgBackendService';
-import type { NotebookDigitizationRecord, SupplierOrder } from '@/types';
-import { loadManufacturerIncomingSupplierOrders } from '@/services/newManufacturerIncomingPoService';
+import {
+  failedForecastSources,
+  loadManufacturerForecastInputs,
+  type ManufacturerForecastInputs,
+} from '@/services/newManufacturerForecastInputService';
+import { SOURCE_ERROR_LABEL } from '@/services/newSupabaseErrorKind';
+import type { FinishedGoodSku } from '@/types';
 import { Ionicons } from '@expo/vector-icons';
 import { Burgundy, Fonts, Radii, StatusTone, WebGlassStyle } from '@/constants/theme';
 import { BurgundyCanvas } from '@/components/common/BurgundyCanvas';
@@ -45,61 +49,40 @@ export default function ManufacturerDemandForecastingScreen() {
   const { t } = useTranslation();
   const router = useRouter();
   const showToast = useAppStore((s) => s.showToast);
-  // Only server-VERIFIED sales feed the forecast. Unverified/local notebook rows are never used.
-  const [digitizedNotebooks, setDigitizedNotebooks] = useState<NotebookDigitizationRecord[]>([]);
+  // Every forecast input comes from the authoritative new_* tables (see newManufacturerForecastInputService).
+  // Only server-VERIFIED sales feed the forecast. A failed source blocks the calculation and shows why.
+  const [inputs, setInputs] = useState<ManufacturerForecastInputs | null>(null);
+  const [inputsLoading, setInputsLoading] = useState<boolean>(false);
   const [readiness, setReadiness] = useState<any[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const loadVerified = useCallback(async () => {
-    if (!supabase) { setLoadError('Backend not configured.'); return; }
-    const { data, error } = await supabase
-      .from('new_sales_records')
-      .select('id, serial_no, sale_date, month_key, product_name, quantity, unit, unit_price, total_amount, customer_name, remarks, confidence, verified_at')
-      .eq('status', 'VERIFIED')
-      .order('sale_date', { ascending: true })
-      .limit(5000);
-    if (error) { setLoadError(error.message); return; }
-    setLoadError(null);
-    const rows = data ?? [];
-    if (rows.length === 0) { setDigitizedNotebooks([]); } else {
-      const entries = rows.map((r: any) => ({
-        id: r.id, serialNo: r.serial_no ?? '', date: r.sale_date ?? '', month: r.month_key ?? '',
-        productName: r.product_name, quantity: Number(r.quantity), unit: r.unit, unitPrice: Number(r.unit_price),
-        totalAmount: Number(r.total_amount), customerName: r.customer_name ?? '', remarks: r.remarks ?? '',
-        confidence: r.confidence, extractionStatus: 'Verified' as const,
-      }));
-      setDigitizedNotebooks([{
-        id: 'server-verified-sales', title: 'Verified sales records (server)', sourceFileName: 'new_sales_records',
-        mimeType: 'application/json', detectedColumns: [], entries,
-        calculatedTotalQty: entries.reduce((a, e) => a + e.quantity, 0),
-        calculatedTotalSales: entries.reduce((a, e) => a + e.totalAmount, 0),
-        confirmedBy: 'Manufacturer', createdAt: rows[rows.length - 1].verified_at ?? new Date().toISOString(),
-        approvalStatus: 'Approved', approvedBy: 'Manufacturer verification', approvedAt: rows[rows.length - 1].verified_at ?? undefined,
-      } as NotebookDigitizationRecord]);
+  const loadAll = useCallback(async () => {
+    setInputsLoading(true);
+    try {
+      setInputs(await loadManufacturerForecastInputs());
+      setLoadError(null);
+    } catch (e: any) {
+      setLoadError(e?.message ?? 'Could not load forecast data.');
+    } finally {
+      setInputsLoading(false);
     }
     try { setReadiness((await newMfgBackend.forecastReadiness(3)) ?? []); } catch (e: any) { setLoadError(e?.message ?? 'Readiness check failed'); }
   }, []);
-  useFocusEffect(useCallback(() => { void loadVerified(); }, [loadVerified]));
-  const customerOrders = useAppStore((s) => s.customerOrders);
-  const customerProducts = useAppStore((s) => s.customerProducts);
-  const pickleRecipes = useAppStore((s) => s.pickleRecipes);
-  const inventoryLots = useAppStore((s) => s.inventoryLots);
-  const finishedGoods = useAppStore((s) => s.finishedGoods);
-  const finishedInventoryLots = useAppStore((s) => s.finishedInventoryLots);
-  const batches = useAppStore((s) => s.batches);
-  // Incoming supplier purchase orders come from new_purchase_orders, not the mock store.
-  const [supplierOrders, setSupplierOrders] = useState<SupplierOrder[]>([]);
-  useFocusEffect(
-    useCallback(() => {
-      loadManufacturerIncomingSupplierOrders()
-        .then((orders) => setSupplierOrders(orders))
-        .catch((e: any) => setLoadError(e?.message ?? 'Could not load incoming supplier orders'));
-    }, [])
-  );
-  const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
+  useFocusEffect(useCallback(() => { void loadAll(); }, [loadAll]));
 
-  const prefillBatchDraftFromForecast = useAppStore(
-    (s) => s.prefillBatchDraftFromForecast
-  );
+  const failedSources = inputs ? failedForecastSources(inputs) : [];
+  const inputsReady = inputs !== null && failedSources.length === 0;
+  const digitizedNotebooks = inputs?.verifiedSales.ok ? inputs.verifiedSales.data : [];
+  const customerOrders = inputs?.orders.ok ? inputs.orders.data : [];
+  const customerProducts = inputs?.products.ok ? inputs.products.data : [];
+  const pickleRecipes = inputs?.recipes.ok ? inputs.recipes.data : [];
+  const inventoryLots = inputs?.rawLots.ok ? inputs.rawLots.data : [];
+  const finishedInventoryLots = inputs?.finishedLots.ok ? inputs.finishedLots.data : [];
+  const batches = inputs?.batches.ok ? inputs.batches.data : [];
+  const supplierOrders = inputs?.supplierOrders.ok ? inputs.supplierOrders.data : [];
+  // Finished goods are represented by the finished-stock lots above; no separate SKU table exists.
+  const finishedGoods: FinishedGoodSku[] = [];
+
+  const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
 
   const [safetyStockPct, setSafetyStockPct] = useState<number>(0.15);
   const [customBatchKgMap, setCustomBatchKgMap] = useState<Record<string, string>>({});
@@ -107,25 +90,27 @@ export default function ManufacturerDemandForecastingScreen() {
 
   const forecast = useMemo(
     () =>
-      buildDemandForecastReport({
-        digitizedNotebooks,
-        customerOrders,
-        customerProducts,
-        pickleRecipes,
-        inventoryLots,
-        finishedGoods,
-        finishedInventoryLots,
-        batches,
-        supplierOrders,
-        safetyStockPct,
-      }),
+      inputsReady
+        ? buildDemandForecastReport({
+            digitizedNotebooks,
+            customerOrders,
+            customerProducts,
+            pickleRecipes,
+            inventoryLots,
+            finishedGoods,
+            finishedInventoryLots,
+            batches,
+            supplierOrders,
+            safetyStockPct,
+          })
+        : null,
     [
+      inputsReady,
       digitizedNotebooks,
       customerOrders,
       customerProducts,
       pickleRecipes,
       inventoryLots,
-      finishedGoods,
       finishedInventoryLots,
       batches,
       supplierOrders,
@@ -168,18 +153,9 @@ export default function ManufacturerDemandForecastingScreen() {
       `Inventory ${item.availableInventoryKg} kg, Pending Orders ${item.pendingOrdersKg} kg, Safety Stock ${item.safetyStockKg} kg`,
     ].join(' · ');
 
-    const res = prefillBatchDraftFromForecast({
-      productId: item.productId,
-      recipeId: item.approvedRecipeId,
-      recommendedKg: chosenKg,
-      forecastSummaryNote: note,
-    });
-
-    if (!res.ok) {
-      showToast(res.error ?? 'Unable to prefill production batch wizard.');
-      return;
-    }
-
+    // The wizard prefill is no longer seeded from store mock data. The recommendation is shown
+    // here so the batch quantity is entered from the real plan, not carried over silently.
+    showToast(`Recommended ${chosenKg} kg for ${item.productName}. Enter it when starting production. ${note}`);
     router.push('/manufacturer/newProductionManagement' as any);
   };
 
@@ -187,6 +163,28 @@ export default function ManufacturerDemandForecastingScreen() {
     <BurgundyCanvas>
       <TopBar title={t('manufacturer.screens.demandForecasting')} showBack avatarText={avatarText} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {!forecast ? (
+          <View style={[styles.card, WebGlassStyle.card(20)]}>
+            <FrostedBackdrop intensity={22} />
+            <Text style={styles.stepKicker}>{t('manufacturer.forecast.heroTitle')}</Text>
+            {inputsLoading || inputs === null ? (
+              <Text style={styles.sourceMeta}>Loading verified forecast data…</Text>
+            ) : (
+              <>
+                <Text style={styles.sourceMeta}>
+                  Forecast not calculated: these data sources could not be read. Nothing has been estimated in their place.
+                </Text>
+                {failedSources.map((err) => (
+                  <Text key={err.source} style={styles.sourceMeta}>
+                    {err.source} — {SOURCE_ERROR_LABEL[err.kind]} {err.message ? `(${err.message})` : ''}
+                  </Text>
+                ))}
+              </>
+            )}
+            {loadError ? <Text style={styles.sourceMeta}>{loadError}</Text> : null}
+          </View>
+        ) : (
+        <>
         {/* HERO SUMMARY */}
         <View style={styles.heroCard}>
           <FrostedBackdrop variant="elevated" intensity={28} />
@@ -609,6 +607,8 @@ export default function ManufacturerDemandForecastingScreen() {
             </View>
           );
         })}
+        </>
+        )}
       </ScrollView>
     </BurgundyCanvas>
   );

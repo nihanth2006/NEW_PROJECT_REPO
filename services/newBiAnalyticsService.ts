@@ -1,4 +1,5 @@
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
+import { toSourceError, type SourceError } from './newSupabaseErrorKind';
 import { adaptPreservation, adaptProductionBatch, adaptFinishedLot } from './newManufacturerDataAdapters';
 import {
   invokeSupabaseEdgeFunction,
@@ -28,15 +29,31 @@ export interface FetchBiDashboardResult {
   dashboard?: BiDashboardData;
   source?: 'supabase-edge' | 'supabase-rls';
   error?: string;
+  /** Tables that could not be read on the client path. Empty when every table was read. */
+  sourceErrors?: SourceError[];
 }
 
-async function safeSelectTable(table: string, limit = 1000): Promise<any[]> {
-  if (!supabase) return [];
+// Reads one table for the BI dataset. A failure is recorded with its kind (missing table, permission,
+// network, invalid query, unknown) and surfaced on the dashboard. It is never turned into silent zeros.
+// A genuinely empty table returns [] with no failure recorded.
+async function recordSelect(failures: SourceError[], table: string, limit = 1000): Promise<any[]> {
+  if (!supabase) {
+    failures.push({ source: table, kind: 'network', message: 'Supabase client is not configured.' });
+    return [];
+  }
   try {
     const { data, error } = await supabase.from(table).select('*').limit(limit);
-    if (error || !Array.isArray(data)) return [];
+    if (error) {
+      failures.push(toSourceError(table, error));
+      return [];
+    }
+    if (!Array.isArray(data)) {
+      failures.push({ source: table, kind: 'unknown', message: 'Unexpected response shape.' });
+      return [];
+    }
     return data;
-  } catch {
+  } catch (e: any) {
+    failures.push(toSourceError(table, e));
     return [];
   }
 }
@@ -106,6 +123,8 @@ export async function fetchBiAnalyticsDashboard(
     }
 
     const isVerificationOnly = params.role === 'verification_admin';
+    const failures: SourceError[] = [];
+    const selectRecorded = (table: string, limit?: number) => recordSelect(failures, table, limit);
     const [
       customers,
       suppliers,
@@ -132,30 +151,30 @@ export async function fetchBiAnalyticsDashboard(
       manufacturerDocuments,
       auditLogs,
     ] = await Promise.all([
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('customer_profiles'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('supplier_profiles'),
-      safeSelectTable('manufacturer_profiles'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('customer_products'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('customer_orders'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('order_items'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('customer_returns'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('customer_complaints'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('customer_wishlist'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('taste_feedback'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_supplier_ingredients'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('manufacturer_open_requests'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('manufacturer_open_request_responses'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_supplier_payment_requests'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_supplier_payment_history'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('notebook_digitizations'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('manufacturer_recipes'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('manufacturer_recipe_versions'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('manufacturer_batch_recipe_snapshots'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_batch_preservation'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_production_batches'),
-      isVerificationOnly ? Promise.resolve([]) : safeSelectTable('new_finished_batch_stock'),
-      safeSelectTable('manufacturer_documents'),
-      safeSelectTable('manufacturer_audit_logs'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('customer_profiles'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('supplier_profiles'),
+      selectRecorded('manufacturer_profiles'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('customer_products'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('customer_orders'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('order_items'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('customer_returns'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('customer_complaints'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('customer_wishlist'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('taste_feedback'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('new_supplier_ingredients'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('manufacturer_open_requests'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('manufacturer_open_request_responses'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('new_supplier_payment_requests'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('new_supplier_payment_history'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('notebook_digitizations'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('manufacturer_recipes'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('manufacturer_recipe_versions'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('manufacturer_batch_recipe_snapshots'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('new_batch_preservation'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('new_production_batches'),
+      isVerificationOnly ? Promise.resolve([]) : selectRecorded('new_finished_batch_stock'),
+      selectRecorded('manufacturer_documents'),
+      selectRecorded('manufacturer_audit_logs'),
     ]);
 
     const dashboard = computeBiDashboard(
@@ -190,7 +209,7 @@ export async function fetchBiAnalyticsDashboard(
       params.role
     );
 
-    return { ok: true, dashboard, source: 'supabase-rls' };
+    return { ok: true, dashboard, source: 'supabase-rls', sourceErrors: failures };
   }
 
   return {

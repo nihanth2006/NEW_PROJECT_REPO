@@ -3,23 +3,18 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import {
   INITIAL_AUDIT_LOGS,
-  INITIAL_BATCHES,
   INITIAL_CHAT_MESSAGES,
   INITIAL_CONVERSATIONS,
   INITIAL_CUSTOMER_COMPLAINTS,
   INITIAL_CUSTOMER_ORDERS,
   INITIAL_CUSTOMER_PRODUCTS,
-  INITIAL_FINISHED_GOODS,
   INITIAL_INVOICES,
   INITIAL_MANUFACTURER_COMPLAINTS,
   INITIAL_NOTIFICATIONS,
-  INITIAL_QUALITY_RECORDS,
   INITIAL_QUOTATIONS,
   INITIAL_RETURNS,
   INITIAL_SHIPMENTS,
   INITIAL_SUPPLIER_COMPARISON,
-  INITIAL_SUPPLIER_INGREDIENTS,
-  INITIAL_SUPPLIER_ORDERS,
   INITIAL_TASTE_PROFILE,
   INITIAL_TASTE_FEEDBACK,
   IMAGES,
@@ -47,8 +42,6 @@ import {
   validateProcurementRequirementInput,
 } from '@/services/procurementWorkflow';
 import {
-  INITIAL_MANUFACTURER_INVENTORY_LOTS,
-  INITIAL_PICKLE_RECIPES,
   INITIAL_PLANT_EMPLOYEES,
   createInitialBatchDraft,
 } from '@/data/mock/productionSeed';
@@ -339,12 +332,6 @@ interface AppState {
     status: NotebookApprovalStatus,
     note?: string
   ) => { ok: boolean; error?: string };
-  prefillBatchDraftFromForecast: (params: {
-    productId: string;
-    recipeId: string;
-    recommendedKg: number;
-    forecastSummaryNote: string;
-  }) => { ok: boolean; error?: string };
   updateComplaintSeverity: (id: string, severity: ManufacturerComplaint['severity'], category?: string) => void;
 
   // Two-Way Marketplace actions
@@ -436,20 +423,20 @@ export const useAppStore = create<AppState>()(
       stockAlertProductIds: [],
       localAvailabilityOverrides: {},
 
-      supplierIngredients: INITIAL_SUPPLIER_INGREDIENTS,
+      supplierIngredients: [],
       quotations: INITIAL_QUOTATIONS,
-      supplierOrders: INITIAL_SUPPLIER_ORDERS,
+      supplierOrders: [],
       shipments: INITIAL_SHIPMENTS,
-      qualityRecords: INITIAL_QUALITY_RECORDS,
+      qualityRecords: [],
       invoices: INITIAL_INVOICES,
 
-      batches: INITIAL_BATCHES,
-      pickleRecipes: INITIAL_PICKLE_RECIPES,
-      inventoryLots: INITIAL_MANUFACTURER_INVENTORY_LOTS,
+      batches: [],
+      pickleRecipes: [],
+      inventoryLots: [],
       plantEmployees: INITIAL_PLANT_EMPLOYEES,
       activePlantStaffId: 'emp-8',
       batchCreationDraft: null,
-      finishedGoods: INITIAL_FINISHED_GOODS,
+      finishedGoods: [],
       finishedInventoryLots: [],
       releaseLocks: {},
       supplierComparisons: INITIAL_SUPPLIER_COMPARISON,
@@ -1479,58 +1466,6 @@ export const useAppStore = create<AppState>()(
         return { ok: true };
       },
 
-      prefillBatchDraftFromForecast: ({
-        productId,
-        recipeId,
-        recommendedKg,
-        forecastSummaryNote,
-      }) => {
-        const recipes = get().pickleRecipes;
-        const recipe =
-          recipes.find((r) => r.id === recipeId && r.approvalStatus === 'Approved') ??
-          recipes.find((r) => r.productId === productId && r.approvalStatus === 'Approved');
-        if (!recipe) {
-          return {
-            ok: false,
-            error: 'No Approved recipe found for this product. Approve a recipe before creating a batch.',
-          };
-        }
-        const safeTargetKg = Math.max(1, roundQty(recommendedKg));
-        const lots = get().inventoryLots;
-        const fresh = createInitialBatchDraft(
-          get().batches.map((b) => b.id),
-          recipe,
-          lots
-        );
-        const scaledAllocations = buildScaledAllocations(
-          recipe,
-          safeTargetKg,
-          fresh.lotPicksByIngredient,
-          [],
-          lots
-        );
-        const plannedJars = estimatePlannedJars(
-          safeTargetKg,
-          fresh.packaging.jarSize
-        );
-        const prefilled: BatchCreationDraft = {
-          ...fresh,
-          currentStep: 1,
-          targetKg: safeTargetKg,
-          allocations: scaledAllocations,
-          productionNotes: forecastSummaryNote,
-          packaging: {
-            ...fresh.packaging,
-            plannedJars,
-          },
-        };
-        set({
-          batchCreationDraft: prefilled,
-          toastMessage: `Prefilled 6-step batch wizard for ${recipe.productName} (${safeTargetKg} kg). Review and submit when ready.`,
-        });
-        return { ok: true };
-      },
-
       updateComplaintSeverity: (id, severity, category) => {
         set({
           manufacturerComplaints: get().manufacturerComplaints.map((c) =>
@@ -1812,14 +1747,14 @@ export const useAppStore = create<AppState>()(
           returns: INITIAL_RETURNS,
           customerComplaints: INITIAL_CUSTOMER_COMPLAINTS,
           tasteProfile: INITIAL_TASTE_PROFILE,
-          supplierIngredients: INITIAL_SUPPLIER_INGREDIENTS,
+          supplierIngredients: [],
           quotations: INITIAL_QUOTATIONS,
-          supplierOrders: INITIAL_SUPPLIER_ORDERS,
+          supplierOrders: [],
           shipments: INITIAL_SHIPMENTS,
-          qualityRecords: INITIAL_QUALITY_RECORDS,
+          qualityRecords: [],
           invoices: INITIAL_INVOICES,
-          batches: INITIAL_BATCHES,
-          finishedGoods: INITIAL_FINISHED_GOODS,
+          batches: [],
+          finishedGoods: [],
           finishedInventoryLots: [],
           activePlantStaffId: 'emp-8',
           manufacturerComplaints: INITIAL_MANUFACTURER_COMPLAINTS,

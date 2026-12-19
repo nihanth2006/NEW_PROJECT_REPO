@@ -141,7 +141,7 @@ export function buildMonthlySalesPlannerReport(params: {
 
   let totalHistoricalSalesKg = 0;
   let totalHistoricalSalesInr = 0;
-  let bestSellingPickleName = 'Garlic Pickle';
+  let bestSellingPickleName = '';
   let maxKg = -1;
 
   for (const [id, tot] of Object.entries(productTotals)) {
@@ -213,7 +213,7 @@ export function buildMonthlySalesPlannerReport(params: {
       }
     }
 
-    const leadProduct = topPickles[0]?.productName || 'Garlic Pickle';
+    const leadProduct = topPickles[0]?.productName || 'the leading product';
     const primaryRecommendation = `Prioritize ${leadProduct} production based on its historical ${MONTH_NAMES[targetMonthZeroIndexed]} sales performance.`;
 
     monthlyRecommendations.push({
