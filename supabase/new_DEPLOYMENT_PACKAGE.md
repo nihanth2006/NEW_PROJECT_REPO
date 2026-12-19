@@ -5,8 +5,8 @@ Nothing below is applied to live unless marked APPLIED. Each step needs explicit
 | # | Item | Type | Status | Rollback |
 |---|------|------|--------|----------|
 | 1 | `new_security_01_info_fn_lockdown.sql` | migration | APPLIED + verified (14/14 targeted, suites 01-05 pass) | rollback block at end of file |
-| 2 | `new_mapping_01_history_and_rpcs.sql` | migration | BUILT NOT DEPLOYED; shadow 46/0 | rollback block at end of file |
-| 3 | `new_recipe_workflow_01.sql` | migration | BUILT NOT DEPLOYED; shadow 38/0 | rollback block at end of file |
+| 2 | `new_mapping_01_history_and_rpcs.sql` | migration | APPLIED live (migration new_mapping_01_history_and_rpcs); shadow 46/0; live suites not re-run | rollback block at end of file |
+| 3 | `new_recipe_workflow_01.sql` | migration | APPLIED live (migration new_recipe_workflow_01); shadow 38/0; live suites not re-run | rollback block at end of file |
 | 4 | Edge Function `new-supplier-hub` | function | BUILT NOT DEPLOYED; type-checked only, not run | delete the function; client falls back to RLS/RPC path |
 | 5 | Edge Function `new-procurement` v2 (commit 8804fb8) | function | BUILT NOT DEPLOYED; live runs v1 | redeploy v1 source |
 
