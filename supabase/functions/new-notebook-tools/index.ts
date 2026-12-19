@@ -79,16 +79,35 @@ Deno.serve(async (req) => {
       const mime = sniff(bytes);
       if (!mime) throw new HttpError(400, 'Unsupported file. Use a JPEG, PNG or WebP image (PDF pages are rendered to images first).');
       if (mime === 'application/pdf' || !IMAGE_MIME.includes(mime)) throw new HttpError(400, 'Send one rendered page image per OCR request.');
-      const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-2.0-flash';
-      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: mime, data: String(body.base64Data).replace(/^data:[^;]+;base64,/, '') } }] }],
-          generationConfig: { response_mime_type: 'application/json', temperature: 0 },
-        }),
+      // GEMINI_MODEL (optional secret) wins; otherwise try current models in order. Google retires models, so a 404 falls through to the next one.
+      const candidates = [Deno.env.get('GEMINI_MODEL'), 'gemini-3.8-flash', 'gemini-2.5-flash'].filter((m): m is string => Boolean(m));
+      const requestBody = JSON.stringify({
+        contents: [{ parts: [{ text: PROMPT }, { inline_data: { mime_type: mime, data: String(body.base64Data).replace(/^data:[^;]+;base64,/, '') } }] }],
+        generationConfig: { response_mime_type: 'application/json', temperature: 0 },
       });
-      if (!res.ok) throw new HttpError(502, 'The OCR service could not read this page. Try a clearer photo.');
+      let model = candidates[0];
+      let res: Response = new Response(null, { status: 404 });
+      for (const m of candidates) {
+        model = m;
+        res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+          body: requestBody,
+        });
+        if (res.status !== 404) break;
+        console.error('Gemini model unavailable, trying next', { model: m });
+      }
+      if (!res.ok) {
+        // Surface WHY the provider refused (status + provider message only; the API key is never logged or returned).
+        let providerMessage = '';
+        try { providerMessage = String((await res.json())?.error?.message ?? '').slice(0, 300); } catch { /* non-JSON error body */ }
+        console.error('Gemini OCR request failed', { status: res.status, model, providerMessage });
+        const code = res.status === 400 && /api key/i.test(providerMessage) ? 'OCR_KEY_REJECTED'
+          : res.status === 401 || res.status === 403 ? 'OCR_KEY_REJECTED'
+          : res.status === 404 ? 'OCR_MODEL_UNAVAILABLE'
+          : res.status === 429 ? 'OCR_QUOTA_EXCEEDED' : 'OCR_PROVIDER_ERROR';
+        throw new HttpError(502, 'The OCR service could not read this page. Try again or enter the sales manually.', { code, providerStatus: res.status, providerMessage });
+      }
       const out = await res.json();
       const text = out?.candidates?.[0]?.content?.parts?.[0]?.text ?? '';
       let parsed: any;

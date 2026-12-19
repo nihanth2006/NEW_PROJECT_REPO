@@ -59,3 +59,26 @@ Live project: `evinazsokefuaxxgrmob` (the only reachable one). Branch `claude/pr
 - **Integration:** typecheck and live HTTP reads/permission checks only. Writes with real data (a successful live recipe save, dispatch, receiving, outlet allocation through the app) are NOT TESTED through the app.
 - **Cannot work until credentials exist:** Razorpay payments (B2B and customer), notebook OCR.
 - **Still on legacy services (not rewired):** shop-request / invoice / outlet-dispatch / outlet-analytics screens, BI dashboard, parts of the Home dashboard (raw-stock KPIs).
+
+## Credentials verification (live project `evinazsokefuaxxgrmob`)
+
+Scope: RAZORPAY_KEY_ID, RAZORPAY_KEY_SECRET and GEMINI_API_KEY stored as Edge Function secrets. No webhook was implemented, deployed or modified.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| 1 | Razorpay secrets visible to payment functions | PASS | `create-payment-order` passes `requireRazorpay()` (reaches DB validation, returns 400 `22023` with no order created). `verify-payment` passes it (reaches order lookup, returns 404). Neither returned 503 `RAZORPAY_NOT_CONFIGURED`. |
+| 2 | GEMINI_API_KEY visible to OCR function | PASS | `new-notebook-tools` `notebook_ocr` no longer returns 503 `OCR_NOT_CONFIGURED`. |
+| 3a | Customer Razorpay payment creation | PARTIAL | Checkout reaches the DB and validates input. A real Razorpay order needs a valid delivery address and stock, and live stock is empty, so no order was created. |
+| 3b | Customer payment verification, negative path | PASS | Unknown order returns 404 and nothing is marked paid. |
+| 3c | Customer payment verification, bad signature | BLOCKED | Needs a real pending order. Signature check is in code (`verifyCheckoutSignature`, returns 400 `SIGNATURE_INVALID`). |
+| 3d | Captured-payment success path | BLOCKED | Requires an interactive Razorpay Checkout payment. Cannot be automated here. |
+| 3e | B2B payment creation (`new-b2b-payments` `create`) | BLOCKED | No live purchase orders exist. Needs a PO in AWAITING_PAYMENT with a conversation and quotation. |
+| 4 | Notebook OCR end to end | PASS (after fix) | First call returned 502 `OCR_PROVIDER_ERROR` path. Gemini answered 404: `gemini-2.0-flash` is retired. Fixed by trying `GEMINI_MODEL` if set, then `gemini-3.8-flash`, then `gemini-2.5-flash`. Re-test returned HTTP 200 with 3 correctly parsed rows from the test ledger. |
+| 5 | Missing env-var references | PASS | Code reads only the 5 secret names above plus SUPABASE_* (auto-provided). Names match the stored secrets exactly. |
+| 6 | Functions target the correct project | PASS | No hardcoded project ref in `supabase/functions/`. All functions use the project's own `SUPABASE_URL`. |
+| 7 | No webhook work | PASS | `new-razorpay-webhook` untouched. |
+| 8 | No new backend | PASS | Supabase Edge Functions only. |
+
+Fix applied: `new-notebook-tools` now reports the provider's status and message on failure (API key never logged or returned), uses a model fallback chain, and was redeployed as version 6.
+
+Open items: real Razorpay captured payments (3c, 3d) and B2B PO payments (3e) need a funded test-mode checkout or live test POs, which are not in place.
