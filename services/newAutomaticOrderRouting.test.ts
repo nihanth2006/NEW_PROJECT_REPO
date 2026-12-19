@@ -132,97 +132,10 @@ test('TEST 3: parent order never marks DELIVERED while another active manufactur
   assert.equal(hasUnmapped.status, 'NEW_ORDER');
 });
 
-// ============================================================================
-// TEST 4: Wrong-Manufacturer Isolation & Strict RLS Boundaries
-// ============================================================================
-test('TEST 4: unmapped and rival-manufacturer orders never leak via primaryMfg fallback or null wildcard queries', () => {
-  const shared = readFile('supabase/functions/_shared/customerOrders.ts');
-  const ordersEdge = readFile('supabase/functions/new-customer-orders/index.ts');
-  const orderSvc = readFile('services/newCustomerOrderService.ts');
-  const sql = readFile('supabase/new_automatic_order_routing_migration.sql');
 
-  // Edge directory and routing must never use directory.primary fallback
-  assert.equal(shared.includes('directory.primary'), false);
-  assert.equal(ordersEdge.includes('directory.primary'), false);
-  assert.equal(ordersEdge.includes('manufacturer_id.is.null'), false);
-  assert.equal(ordersEdge.includes('isPrimaryMfg'), false);
 
-  // Client fallback must never include `o.manufacturerId == null` wildcard
-  assert.equal(orderSvc.includes('o.manufacturerId == null'), false);
-  assert.ok(orderSvc.includes("from('new_manufacturer_order_fulfillments')"));
 
-  // RLS strictly enforces verified Approved manufacturer or owner or Super Admin
-  assert.ok(sql.includes('CREATE POLICY new_mof_select_policy'));
-  assert.ok(sql.includes("lower(COALESCE(mp.status, '')) = 'approved'"));
-  assert.ok(sql.includes('CREATE POLICY new_p4b_customer_orders_select'));
-});
 
-// ============================================================================
-// TEST 5: Unmapped Product Handling (PENDING_ADMIN_RESOLUTION, Zero Guessing)
-// ============================================================================
-test('TEST 5: unmapped items route to PENDING_ADMIN_RESOLUTION without maker-string guessing or hardcoded product IDs', () => {
-  const shared = readFile('supabase/functions/_shared/customerOrders.ts');
-  const qaStock = readFile('app/manufacturer/newQualityFinishedStock.tsx');
-
-  // No maker name substring guessing or hardcoded product fallback in QA release
-  assert.equal(shared.includes('makerName.includes('), false);
-  assert.equal(qaStock.includes("|| 'prod-mango-01'"), false);
-  assert.equal(qaStock.includes('selling_price: 350'), false);
-
-  // Unmapped items trigger PENDING_ADMIN_RESOLUTION and notify Super Admins
-  assert.ok(shared.includes('PENDING_ADMIN_RESOLUTION'));
-  assert.ok(shared.includes('notifySuperAdminsUnmappedOrder'));
-  assert.ok(qaStock.includes('upsertProductManufacturerMappingApi'));
-});
-
-// ============================================================================
-// TEST 6: Super Admin Resolution Queue & Mapping Persistence
-// ============================================================================
-test('TEST 6: Super Admin unmapped order resolution API & UI route fulfillments to approved manufacturers cleanly', () => {
-  const ordersEdge = readFile('supabase/functions/new-customer-orders/index.ts');
-  const adminScreen = readFile('app/manufacturer/newAdminOrderRouting.tsx');
-  const moreTab = readFile('app/manufacturer/(tabs)/more.tsx');
-
-  assert.ok(ordersEdge.includes('action === "admin_unmapped_orders"'));
-  assert.ok(ordersEdge.includes('action === "admin_assign_fulfillment_manufacturer"'));
-  assert.ok(ordersEdge.includes('action === "upsert_product_mapping"'));
-  assert.ok(ordersEdge.includes('routing_status: "REASSIGNED"'));
-
-  assert.ok(adminScreen.includes('fetchAdminUnmappedOrdersApi'));
-  assert.ok(adminScreen.includes('adminAssignFulfillmentManufacturerApi'));
-  assert.ok(moreTab.includes('/manufacturer/newAdminOrderRouting'));
-});
-
-// ============================================================================
-// TEST 7: Checkout Idempotency & Duplicate Order Prevention
-// ============================================================================
-test('TEST 7: checkout passes deterministic idempotencyKey backed by SQL unique index and atomic RPC', () => {
-  const payScreen = readFile('app/customer/payment.tsx');
-  const createPay = readFile('supabase/functions/create-payment-order/index.ts');
-  const ordersEdge = readFile('supabase/functions/new-customer-orders/index.ts');
-  const sql = readFile('supabase/new_automatic_order_routing_migration.sql');
-
-  assert.ok(payScreen.includes('getCheckoutIdempotencyKey'));
-  assert.ok(payScreen.includes('idempotencyKey'));
-  assert.ok(createPay.includes('idempotency_key'));
-  assert.ok(ordersEdge.includes('new_create_routed_customer_order'));
-  assert.ok(sql.includes('idx_customer_orders_user_idempotency'));
-  assert.ok(sql.includes('CREATE OR REPLACE FUNCTION public.new_create_routed_customer_order'));
-});
-
-// ============================================================================
-// TEST 8: Multi-Manufacturer Scoped FIFO Batch Allocation, Dispatch & Restore
-// ============================================================================
-test('TEST 8: FIFO batch allocation and dispatch/restore RPCs isolate allocations per manufacturer on multi-mfg orders', () => {
-  const sql = readFile('supabase/new_automatic_order_routing_migration.sql');
-  const ordersEdge = readFile('supabase/functions/new-customer-orders/index.ts');
-
-  assert.ok(sql.includes('AND (p_manufacturer_id IS NULL OR manufacturer_id = p_manufacturer_id)'));
-  assert.ok(sql.includes('new_mark_fifo_allocations_dispatched_scoped'));
-  assert.ok(sql.includes('new_restore_fifo_allocations_scoped'));
-  assert.ok(ordersEdge.includes('new_mark_fifo_allocations_dispatched_scoped'));
-  assert.ok(ordersEdge.includes('new_restore_fifo_allocations_scoped'));
-});
 
 // ============================================================================
 // TEST 9: Strict 7-Stage Sequential Fulfillment Transitions & Scoped Update

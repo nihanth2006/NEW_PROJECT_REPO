@@ -1,3 +1,5 @@
+> **Note (supersedes counts below):** the live project has 12 Edge Functions (7 domain + 5 payment incl. the signature-authenticated webhook). Functions named below that are not in `supabase/functions` (get-b2b-*, verify-b2b-payment, cancel/mark-b2b-*, new-deliveries, new-preservation, new-manufacturer-analytics, new-business-chat, new-bi-analytics) do not exist; there is no `supabase/config.toml`. Use `supabase/new_DEPLOYMENT_RUNBOOK.md` as the current inventory.
+
 # PicklePro (MA INTI PACHALLU) — Production Release & Operations Guide
 
 This guide documents the complete production architecture, environment configuration, Supabase deployment workflow, mobile build procedures (Android & iOS), security controls, backup/recovery, and go-live runbook for PicklePro running exclusively on **React Native + Expo + Supabase** (with Express Node.js completely decommissioned).
@@ -12,7 +14,7 @@ PicklePro operates on a serverless, Supabase-only architecture:
 
 - **Client**: React Native `0.88.1` + Expo SDK `58` + Expo Router (`iOS`, `Android`, `Web`).
 - **State & i18n**: Zustand (`store/useAppStore.ts`) + `i18next` across 6 regional Indian languages (`en`, `te`, `hi`, `ta`, `mr`, `gu`) with 100% key parity across 24 locale files.
-- **Database**: Supabase PostgreSQL (`wdkfukbblmdvkljkbiad`) with additive constraints, composite indexes, triggers, and strict Row Level Security (RLS).
+- **Database**: Supabase PostgreSQL (`evinazsokefuaxxgrmob`) with additive constraints, composite indexes, triggers, and strict Row Level Security (RLS).
 - **Authentication & RBAC**: Supabase Auth JWT sessions paired with server-side role tables (`platform_user_roles`, `admin_users`, `manufacturer_profiles`, `supplier_profiles`, `customer_profiles`).
 - **Server-Side Business Logic**: 20 Deno/TypeScript Supabase Edge Functions (`9` existing webhookless Razorpay functions + `11` domain Edge Functions) sharing `_shared/newSupabaseAuth.ts`, `_shared/razorpay.ts`, `_shared/customerOrders.ts`, and `_shared/b2bPayments.ts`.
 - **Storage**: 7 hardened private/scoped Supabase Storage buckets accessed via short-lived signed URLs and magic-byte upload validation.
@@ -52,8 +54,8 @@ bun run ios       # iOS simulator / Expo Go
 
 ## 3. Supabase Setup
 
-- **Project Reference**: `wdkfukbblmdvkljkbiad`
-- **Project URL**: `https://wdkfukbblmdvkljkbiad.supabase.co`
+- **Project Reference**: `evinazsokefuaxxgrmob`
+- **Project URL**: `https://evinazsokefuaxxgrmob.supabase.co`
 - **Authentication Redirect URLs** (configure in Supabase Dashboard → Authentication → URL Configuration):
   - Native deep link: `picklepro://**`
   - Password reset callback: `picklepro://reset-password`
@@ -70,7 +72,7 @@ Configured in `.env` (local) and EAS Secrets / hosting environment (production):
 
 | Variable | Required | Scope | Description |
 |---|---|---|---|
-| `EXPO_PUBLIC_SUPABASE_URL` | Yes | Public Client | Supabase project URL (`https://wdkfukbblmdvkljkbiad.supabase.co`) |
+| `EXPO_PUBLIC_SUPABASE_URL` | Yes | Public Client | Supabase project URL (`https://evinazsokefuaxxgrmob.supabase.co`) |
 | `EXPO_PUBLIC_SUPABASE_ANON_KEY` | Yes | Public Client | Supabase publishable/anonymous key (RLS-restricted) |
 
 ### Supabase Edge Function Secrets (Server-Side ONLY — NEVER expose in Expo/client)
@@ -87,7 +89,7 @@ Configured via Supabase Dashboard → Edge Functions → Secrets or Supabase CLI
 
 ```bash
 # Example CLI secret setup (run locally with real values — do NOT commit)
-supabase secrets set --project-ref wdkfukbblmdvkljkbiad \
+supabase secrets set --project-ref evinazsokefuaxxgrmob \
   RAZORPAY_KEY_ID="<key_id>" \
   RAZORPAY_KEY_SECRET="<key_secret>" \
   GEMINI_API_KEY="<gemini_key>" \
@@ -119,7 +121,7 @@ Confirm all 20 endpoints return `HTTP 200` on `OPTIONS` and `HTTP 401` on unauth
 
 ## 6. Database Migration History
 
-All Phase 3, 4A, and 4B migrations are strictly **additive and non-destructive** (zero `DROP TABLE`, zero `TRUNCATE`, zero row deletions). Execute in exact order via Supabase SQL Editor or `psql` against `wdkfukbblmdvkljkbiad`:
+All Phase 3, 4A, and 4B migrations are strictly **additive and non-destructive** (zero `DROP TABLE`, zero `TRUNCATE`, zero row deletions). Execute in exact order via Supabase SQL Editor or `psql` against `evinazsokefuaxxgrmob`:
 
 1. `supabase/new_stage3_1_customer_rls.sql` — Customer orders, returns, and stock alert RLS.
 2. `supabase/new_phase3_complete_rls_migration.sql` — Supplier, Manufacturer, B2B Chat, and Admin RLS + supplier anti-self-approval trigger.
@@ -181,7 +183,7 @@ PicklePro supports five platform roles defined in `services/authRoleRouting.ts`:
 
 ```bash
 # Configure EAS environment variables (once per project)
-eas env:create --name EXPO_PUBLIC_SUPABASE_URL --value "https://wdkfukbblmdvkljkbiad.supabase.co" --environment production --visibility plaintext
+eas env:create --name EXPO_PUBLIC_SUPABASE_URL --value "https://evinazsokefuaxxgrmob.supabase.co" --environment production --visibility plaintext
 eas env:create --name EXPO_PUBLIC_SUPABASE_ANON_KEY --value "<anon_key>" --environment production --visibility plaintext
 
 # Internal QA APK build
@@ -232,8 +234,8 @@ eas build --platform ios --profile production
 
 | Symptom | Likely Cause | Resolution |
 |---|---|---|
-| Domain Edge Function returns `HTTP 404` | Phase 3 functions not yet deployed to `wdkfukbblmdvkljkbiad` | Run `scripts/deploy-supabase-edge-functions.sh` or GitHub Actions workflow |
-| Edge Function returns `HTTP 401` | Expired/missing Supabase Auth JWT | Sign out and sign back in; verify `EXPO_PUBLIC_SUPABASE_URL` & `EXPO_PUBLIC_SUPABASE_ANON_KEY` match `wdkfukbblmdvkljkbiad` |
+| Domain Edge Function returns `HTTP 404` | Phase 3 functions not yet deployed to `evinazsokefuaxxgrmob` | Run `scripts/deploy-supabase-edge-functions.sh` or GitHub Actions workflow |
+| Edge Function returns `HTTP 401` | Expired/missing Supabase Auth JWT | Sign out and sign back in; verify `EXPO_PUBLIC_SUPABASE_URL` & `EXPO_PUBLIC_SUPABASE_ANON_KEY` match `evinazsokefuaxxgrmob` |
 | Manufacturer sees `HTTP 403` | Manufacturer profile status is `Pending`, `Rejected`, or `Suspended` | Review & approve via Super Admin / Verification Admin portal |
 | Browser CORS error in production | Production web origin missing from `ALLOWED_ORIGINS` secret | Add exact origin (`https://your-domain.com`) to `ALLOWED_ORIGINS` in Supabase Edge Secrets |
 | Razorpay checkout fails to initialize | Missing `RAZORPAY_KEY_ID` / `RAZORPAY_KEY_SECRET` in Supabase Secrets | Set both secrets in Supabase Dashboard and re-verify `create-payment-order` |

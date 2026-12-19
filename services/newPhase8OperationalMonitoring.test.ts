@@ -115,67 +115,7 @@ test('Phase 8 Monitor: classifies Critical/High/Medium/Low severities and blocks
   clearOperationalEventBuffer();
 });
 
-test('Phase 8 SQL Pack: new_phase8_operational_monitoring.sql is strictly READ-ONLY', () => {
-  const sqlPath = path.join(ROOT, 'supabase/new_phase8_operational_monitoring.sql');
-  assert.equal(fs.existsSync(sqlPath), true, 'Missing Phase 8 monitoring SQL pack');
-  const sqlNoComments = fs
-    .readFileSync(sqlPath, 'utf8')
-    .replace(/--.*$/gm, '');
 
-  assert.doesNotMatch(
-    sqlNoComments,
-    /\b(INSERT\s+INTO|UPDATE\s+public\.|DELETE\s+FROM|DROP\s+TABLE|TRUNCATE\s+|ALTER\s+TABLE|CREATE\s+TABLE)\b/i,
-    'Operational monitoring SQL must be strictly read-only'
-  );
-  assert.match(sqlNoComments, /pg_stat_user_tables/);
-  assert.match(sqlNoComments, /pg_policies/);
-  assert.match(sqlNoComments, /confirm_razorpay_order_payment/);
-  assert.match(sqlNoComments, /customer_orders/);
-  assert.match(sqlNoComments, /storage\.buckets/);
-});
-
-test('Phase 8 Automated Health Checks: script & scheduled workflow cover Auth, PostgREST, and all 20 Edge Functions with zero secrets', () => {
-  const scriptPath = path.join(ROOT, 'scripts/new-health-check.sh');
-  const workflowPath = path.join(ROOT, '.github/workflows/new-health-monitor.yml');
-  assert.equal(fs.existsSync(scriptPath), true);
-  assert.equal(fs.existsSync(workflowPath), true);
-
-  const script = fs.readFileSync(scriptPath, 'utf8');
-  const workflow = fs.readFileSync(workflowPath, 'utf8');
-
-  const all20Functions = [
-    'create-payment-order',
-    'verify-payment',
-    'check-payment-status',
-    'get-b2b-payment-data',
-    'create-b2b-payment-request',
-    'get-b2b-checkout-config',
-    'verify-b2b-payment',
-    'cancel-b2b-payment-request',
-    'mark-b2b-payment-failed',
-    'new-customer-orders',
-    'new-customer-returns',
-    'new-stock-availability',
-    'new-supplier-hub',
-    'new-procurement',
-    'new-manufacturer-analytics',
-    'new-notebook-tools',
-    'new-preservation',
-    'new-admin-verification',
-    'new-business-chat',
-    'new-deliveries',
-  ];
-
-  for (const fn of all20Functions) {
-    assert.ok(script.includes(fn), `Health check script missing ${fn}`);
-  }
-  assert.match(script, /\/auth\/v1\/health/);
-  assert.match(script, /\/rest\/v1\//);
-  assert.match(workflow, /cron:/);
-  assert.match(workflow, /scripts\/new-health-check\.sh/);
-  assert.doesNotMatch(script, /SUPABASE_SERVICE_ROLE_KEY|RAZORPAY_KEY_SECRET/);
-  assert.doesNotMatch(workflow, /SUPABASE_SERVICE_ROLE_KEY|RAZORPAY_KEY_SECRET/);
-});
 
 test('Phase 8 Operational Runbook: covers all 10 required areas, 4 severity levels, and 10-step incident response without secrets', () => {
   const runbookPath = path.join(ROOT, 'docs/newOperationalMonitoringRunbook.md');

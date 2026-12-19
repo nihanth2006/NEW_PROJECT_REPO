@@ -1,3 +1,5 @@
+> **Note (supersedes counts below):** the live project has 12 Edge Functions (7 domain + 5 payment incl. the signature-authenticated webhook). Functions named below that are not in `supabase/functions` (get-b2b-*, verify-b2b-payment, cancel/mark-b2b-*, new-deliveries, new-preservation, new-manufacturer-analytics, new-business-chat, new-bi-analytics) do not exist; there is no `supabase/config.toml`. Use `supabase/new_DEPLOYMENT_RUNBOOK.md` as the current inventory.
+
 # PicklePro (MA INTI PACHALLU) — Post-Launch Operational Monitoring, Maintenance & Incident Runbook
 
 This runbook governs ongoing monitoring, security oversight, Razorpay payment reconciliation, backup/recovery testing, performance maintenance, dependency hygiene, and incident management for PicklePro running exclusively on **React Native + Expo + Supabase** (zero Express Node.js backend).
@@ -7,7 +9,7 @@ This runbook governs ongoing monitoring, security oversight, Razorpay payment re
 ## 1. Architecture Documentation
 
 - **Frontend**: React Native `0.88.1` + Expo SDK `58` + TypeScript (`5.7.0`) via Expo Router (`app/`), Zustand (`store/useAppStore.ts`), and 6-language `i18next` (`en`, `te`, `hi`, `ta`, `mr`, `gu`).
-- **Backend Platform**: Supabase Cloud (`wdkfukbblmdvkljkbiad` — `https://wdkfukbblmdvkljkbiad.supabase.co`):
+- **Backend Platform**: Supabase Cloud (`evinazsokefuaxxgrmob` — `https://evinazsokefuaxxgrmob.supabase.co`):
   - **PostgreSQL**: Transactional database with additive migrations, triggers, constraints, composite indexes, and Row Level Security.
   - **Auth**: Supabase Auth JWT sessions with auto-refresh (`lib/supabase.ts`).
   - **Edge Functions**: 20 Deno/TypeScript functions (9 webhookless Razorpay functions + 11 domain functions).

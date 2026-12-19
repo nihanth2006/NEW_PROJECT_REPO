@@ -11,12 +11,12 @@ Edge Function secrets (dashboard/CLI only): `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SEC
 Live: create-payment-order, verify-payment, check-payment-status, new-razorpay-webhook (verify_jwt=false, signature-authenticated),
 new-stock-availability, new-customer-orders, new-customer-returns, new-b2b-payments, new-notebook-tools, new-admin-verification,
 new-supplier-hub, new-procurement. All other functions have verify_jwt=true. Repository has exactly these 12 directories.
-**Deploy-pipeline defects (CI is protected; not changed):** `.github/workflows/deploy-supabase-edge-functions.yml` lists 11 functions that
-do not exist (get-b2b-payment-data, create-b2b-payment-request, get-b2b-checkout-config, verify-b2b-payment, cancel-b2b-payment-request,
-mark-b2b-payment-failed, new-deliveries, new-preservation, new-manufacturer-analytics, new-business-chat, new-bi-analytics), so that
-workflow would fail; it also deploys without `--no-verify-jwt`, which would turn JWT checking ON for `new-razorpay-webhook` and make Razorpay
-callbacks fail with 401. It, `.env.example`, `scripts/*` and several docs point to project ref `wdkfukbblmdvkljkbiad`, not the live
-`evinazsokefuaxxgrmob`. Fix these before using CI to deploy. Deploy manually with the CLI until then.
+**Deploy pipeline (corrected locally, not run):** `.github/workflows/deploy-supabase-edge-functions.yml` is now manual-only, targets project
+`evinazsokefuaxxgrmob`, deploys only the 7 domain functions that exist (JWT verification stays ON), and deploys the 4 payment functions plus the
+webhook only when `include_payment_functions=true` (webhook uses `--no-verify-jwt`, matching live). It checks each function exists before deploying.
+`scripts/deploy-supabase-edge-functions.sh`, `scripts/new-health-check.sh`, `new-health-monitor.yml` and `.env.example` use the same project ref and lists.
+Unverified: a real CI run (needs the `SUPABASE_ACCESS_TOKEN` secret) and that the CLI deploys without a `supabase/config.toml`.
+Note: live `new-customer-orders` runs an `index.js` entrypoint; the repo has `index.ts`. Compare before redeploying.
 
 ## 3. Migration inventory
 Applied live (51 versions, last = `new_stage5_01_fk_indexes`): phase1 ×6, customer ×11, mfg ×11, recipe_master ×16, security_01,

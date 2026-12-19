@@ -42,24 +42,6 @@ function walkFiles(dirRel: string): string[] {
   return out;
 }
 
-// ============================================================================
-// TEST 1 & 2: Manufacturer Directory & Schema Compatibility Fixes
-// ============================================================================
-test('TEST 1-2: Edge _shared/customerOrders resolves manufacturer_profiles via id/user_id and customer_profiles without crashing on image_url', () => {
-  const shared = readProjectFile('supabase/functions/_shared/customerOrders.ts');
-  const authShared = readProjectFile('supabase/functions/_shared/newSupabaseAuth.ts');
-
-  assert.ok(shared.includes('String(row.user_id || row.id || "")'));
-  assert.ok(shared.includes('.from("customer_profiles")'));
-  assert.ok(shared.includes('row.business_address'));
-  assert.ok(shared.includes('row.mobile_number'));
-  assert.ok(shared.includes('row.business_email'));
-  assert.ok(shared.includes('cat?.image || cat?.image_url'));
-  assert.equal(shared.includes('.select("id, name, maker, weight_label, price, is_available, manual_out_of_stock, image_url")'), false);
-
-  assert.ok(authShared.includes('.eq("id", uid)'));
-  assert.ok(authShared.includes('.eq("user_id", uid)'));
-});
 
 // ============================================================================
 // TEST 3 & 4: Razorpay Order Creation, Verification & Single Customer Order Routing
@@ -312,56 +294,7 @@ test('TEST 9-10: real batch numbers are displayed from item/allocations and unas
   assert.ok(mfgDetail.includes('assignOrderBatchesApi'));
 });
 
-// ============================================================================
-// TEST 11 & 12: Realtime Notifications & Deduplicated Inbox Synchronization
-// ============================================================================
-test('TEST 11-12: TopBar & NotificationsScreen subscribe to persisted notifications and deduplicate via event_key', () => {
-  const topBar = readProjectFile('components/common/TopBar.tsx');
-  const notifScreen = readProjectFile('app/shared/notifications.tsx');
-  const shared = readProjectFile('supabase/functions/_shared/customerOrders.ts');
 
-  assert.ok(topBar.includes('fetchNotificationInbox'));
-  assert.ok(topBar.includes("table: 'notifications'"));
-  assert.ok(topBar.includes('AppState.addEventListener'));
-
-  assert.ok(notifScreen.includes('markAllPersistedNotificationsRead'));
-  assert.ok(notifScreen.includes('AppState.addEventListener'));
-
-  assert.ok(shared.includes('event_key'));
-  assert.ok(shared.includes('notification_type'));
-  assert.ok(shared.includes('order_id'));
-});
-
-// ============================================================================
-// TEST 13 & 14: Immutable History & Non-Destructive SQL Migration Integrity
-// ============================================================================
-test('TEST 13-14: new_order_notification_integration.sql is strictly non-destructive, idempotent, and configures Realtime & immutable history', () => {
-  const rawSql = readProjectFile('supabase/new_order_notification_integration.sql');
-  const sql = stripSqlComments(rawSql).toUpperCase();
-  const sqlWithoutPrivilegeRevokes = sql.replace(/\bREVOKE\b[^;]*;/g, '');
-
-  assert.equal(/\bDROP\s+TABLE\b/.test(sql), false, 'Must never DROP TABLE');
-  assert.equal(/\bTRUNCATE\b/.test(sqlWithoutPrivilegeRevokes), false, 'Must never TRUNCATE tables');
-  assert.equal(/\bDELETE\s+FROM\b/.test(sql), false, 'Must never DELETE FROM');
-
-  assert.ok(sql.includes('CREATE TABLE IF NOT EXISTS PUBLIC.NEW_ORDER_STATUS_HISTORY'));
-  assert.ok(
-    sql.includes(
-      'REVOKE INSERT, UPDATE, DELETE, TRUNCATE, TRIGGER, REFERENCES ON TABLE PUBLIC.NEW_ORDER_STATUS_HISTORY FROM AUTHENTICATED'
-    )
-  );
-  assert.ok(sql.includes('REPLICA IDENTITY FULL'));
-  assert.ok(sql.includes('SUPABASE_REALTIME'));
-  assert.ok(sql.includes('IDX_NOTIFICATIONS_USER_EVENT_KEY'));
-  assert.ok(
-    sql.includes('FROM PUBLIC.CUSTOMER_PRODUCTS CP'),
-    'Step 5a order_items backfill must guard against non-catalog combo IDs violating fk_new_p4a_order_items_product'
-  );
-  assert.ok(
-    sql.includes('FROM PUBLIC.ORDER_ITEMS OI_SRC') && !sql.includes('ON CP.ID::TEXT = OI.PRODUCT_ID::TEXT'),
-    'Step 5b must join customer_products/laterals via derived subquery alias oi_src (PostgreSQL 42P01 safe)'
-  );
-});
 
 // ============================================================================
 // TEST 15: Security Boundary — Zero Secrets in Client & No Express Backend

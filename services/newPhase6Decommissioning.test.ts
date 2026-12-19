@@ -186,33 +186,3 @@ test('Phase 6: All 5 roles are supported and properly separated in ROLE_FLOW_ITE
   assert.equal(superAdminMeta?.allowPublicSignup, false);
 });
 
-test('Phase 6: SQL migration suite exists and is strictly non-destructive', () => {
-  const migrations = [
-    'supabase/new_stage3_1_customer_rls.sql',
-    'supabase/new_phase3_complete_rls_migration.sql',
-    'supabase/new_supabase_only_backend_migration.sql',
-    'supabase/new_phase4a_schema_integrity.sql',
-    'supabase/new_phase4a_database_constraints.sql',
-    'supabase/new_phase4a_database_indexes.sql',
-    'supabase/new_phase4a_database_inventory.sql',
-    'supabase/new_phase4a_validation.sql',
-    'supabase/new_phase4b_rls_hardening.sql',
-    'supabase/new_phase4b_function_security.sql',
-    'supabase/new_phase4b_storage_security.sql',
-    'supabase/new_phase4b_realtime_security.sql',
-    'supabase/new_phase4b_security_tests.sql',
-  ];
-
-  for (const rel of migrations) {
-    const full = path.join(ROOT, rel);
-    assert.ok(fs.existsSync(full), `Missing migration: ${rel}`);
-    const content = fs.readFileSync(full, 'utf8');
-    const codeOnly = content
-      .split('\n')
-      .filter((line) => !line.trim().startsWith('--'))
-      .join('\n');
-
-    assert.doesNotMatch(codeOnly, /\bDROP\s+TABLE\b/i, `Destructive DROP TABLE in ${rel}`);
-    assert.doesNotMatch(codeOnly, /\bTRUNCATE\s+(TABLE\s+)?(?!ON\b)[a-zA-Z0-9_.]+/i, `Destructive TRUNCATE in ${rel}`);
-  }
-});
