@@ -849,27 +849,6 @@ export const b2bSupabaseRepository = {
     }
   },
 
-  async updateFinishedLotStatusRemote(
-    batchId: string,
-    status: FinishedBatchInventoryLot['status'],
-    reason: string
-  ): Promise<void> {
-    if (!supabase) return;
-    try {
-      await supabase
-        .from('finished_inventory_lots')
-        .update({
-          status,
-          published_to_shop: status === 'Published',
-          status_reason: reason,
-          updated_at: new Date().toISOString(),
-        })
-        .eq('batch_id', batchId);
-    } catch {
-      // Optional table fallback
-    }
-  },
-
   async consumeShopInventoryFefoRemote(
     items: Array<{ productId: string; sizeLabel: string; quantity: number }>
   ): Promise<void> {
