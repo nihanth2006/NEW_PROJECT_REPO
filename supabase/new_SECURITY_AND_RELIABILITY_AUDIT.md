@@ -42,6 +42,11 @@ Method: read-only SQL against live project `evinazsokefuaxxgrmob` + shadow datab
 `MAINTAIN` (Postgres 17: VACUUM/ANALYZE/REINDEX/CLUSTER/LOCK TABLE) is held by anon on 54 and authenticated on 65 public relations (50+4 and 61+4). PostgREST does not expose these commands, so it is not reachable through the API; a revoke is recommended as a further hardening step and needs a separate approval.
 Observation: view `new_recipe_coverage` returns 56 rows to every authenticated role (unchanged, pre-existing); review whether a customer should see recipe-coverage counts.
 
+### F4 test status (2026-12-19)
+- Step 1 (SQL review): DONE. Live is PostgreSQL 17.12, so `REVOKE MAINTAIN` is valid; migration role `postgres` owns all 90 public relations and granted every MAINTAIN privilege, so the revoke removes all 119; 0 partitioned tables or materialized views; identifiers are quoted with `%I`; scope is limited to MAINTAIN, anon/authenticated, schema public.
+- Steps 2-6 (PostgreSQL 17 test run, privilege test, role regression): **BLOCKED BY EXTERNAL CONFIGURATION.** Supabase branching returned "Branching is supported only on the Pro plan or above", so no branch was created. A local Postgres 17 download was refused earlier and was not retried. Not executed anywhere; do not apply to live until a Postgres 17 run is done and you approve.
+- Ways to unblock (your choice): upgrade the plan to Pro so a branch can be created; or approve a separate temporary Supabase project; or allow a Postgres 17 binary in this sandbox.
+
 ## 6. Items still needing approval
 - Apply `new_stage5_05_revoke_maintain_privilege.sql` (F4). PREPARED, NOT APPLIED. Caveat: it has not been executed anywhere, because the local shadow database is Postgres 16 and `MAINTAIN` exists only from Postgres 17 (a Postgres 17 test binary could not be set up in this environment). Live baseline (read-only, 2026-12-19): 119 MAINTAIN grants to anon/authenticated across 90 public relations, 0 TRUNCATE/REFERENCES/TRIGGER, authenticated SELECT on the 4 views = 4, anon SELECT on 7 relations. After applying, run `tests/new_stage5_05_privilege_tests.sql` on live: expect 0 / 0 / 4 / 7. Safest path: try it first on a Supabase branch or a Postgres 17 copy.
 - Decide on F2 (user hard-delete policy) and F3 (CORS allowlist).
