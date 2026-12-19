@@ -90,7 +90,7 @@ begin
   perform new_recipe_submit(v_r);
   perform pg_temp.t_ok('validated recipe submits', (select status='SUBMITTED' from new_recipes where id=v_r));
   perform pg_temp.t_as('4');
-  perform new_recipe_review(v_r, true, null);
+  perform new_recipe_set_evidence(v_r, 'Fixture evidence: lab report TEST-LR-001'); perform new_recipe_review(v_r, true, null);
   perform pg_temp.t_ok('admin approves; snapshot written', (select status='APPROVED' from new_recipes where id=v_r) and (select count(*)=1 from new_recipe_snapshots where recipe_id=v_r));
 
   -- MRP uses the approved recipe
@@ -110,6 +110,9 @@ begin
   begin perform new_recipe_template_verify(v_tpl2); perform pg_temp.t_ok('manufacturer cannot verify a template', false);
   exception when others then perform pg_temp.t_ok('manufacturer cannot verify a template', true, sqlerrm); end;
   perform pg_temp.t_as('4');
+  begin perform new_recipe_template_verify(v_tpl2); perform pg_temp.t_ok('template cannot be verified before shelf life/maturation are validated', false);
+  exception when others then perform pg_temp.t_ok('template cannot be verified before shelf life/maturation are validated', sqlerrm like '%validated shelf life%', sqlerrm); end;
+  perform new_admin_template_set_validation(v_tpl2, 120, 5, 'Fixture: lab report TEST-LR-002', 'Test Laboratory');
   perform new_recipe_template_verify(v_tpl2);
   perform pg_temp.t_ok('admin verifies template', (select status='VERIFIED' and verified_by is not null from new_recipe_templates where id=v_tpl2));
   perform pg_temp.t_service();

@@ -23,6 +23,7 @@ export default function NewRecipeFormScreen() {
   const [reviewNote, setReviewNote] = useState<string | null>(null);
   const [shelfLife, setShelfLife] = useState('');
   const [maturation, setMaturation] = useState('');
+  const [evidence, setEvidence] = useState('');
   const [notes, setNotes] = useState('');
   const [rows, setRows] = useState<Row[]>([{ name: '', qty: '', unit: 'kg' }]);
   const [busy, setBusy] = useState(false);
@@ -32,14 +33,14 @@ export default function NewRecipeFormScreen() {
     const [p, r] = await Promise.all([
       supabase.from('customer_products').select('name').eq('id', productId).maybeSingle(),
       supabase.from('new_recipes')
-        .select('status, shelf_life_days, maturation_days, process_notes, rejection_reason, revision, new_recipe_ingredients(material_name, quantity_per_kg, unit)')
+        .select('status, shelf_life_days, maturation_days, process_notes, rejection_reason, revision, evidence_reference, new_recipe_ingredients(material_name, quantity_per_kg, unit)')
         .eq('product_id', productId).neq('status', 'ARCHIVED').order('revision', { ascending: false }).limit(1),
     ]);
     setProductName(p.data?.name ?? '');
     const cur: any = r.data?.[0];
     if (cur) {
       setStatus(cur.status); setReviewNote(cur.rejection_reason ?? null);
-      setShelfLife(String(cur.shelf_life_days)); setMaturation(String(cur.maturation_days)); setNotes(cur.process_notes ?? '');
+      setShelfLife(cur.shelf_life_days == null ? '' : String(cur.shelf_life_days)); setMaturation(cur.maturation_days == null ? '' : String(cur.maturation_days)); setEvidence(cur.evidence_reference ?? ''); setNotes(cur.process_notes ?? '');
       setRows((cur.new_recipe_ingredients ?? []).map((i: any) => ({ name: i.material_name, qty: String(Number(i.quantity_per_kg)), unit: i.unit })));
     }
   }, [productId]);
@@ -49,15 +50,18 @@ export default function NewRecipeFormScreen() {
   const setRow = (i: number, patch: Partial<Row>) => setRows((rs) => rs.map((r, k) => (k === i ? { ...r, ...patch } : r)));
 
   const save = async (submit: boolean) => {
-    const shelf = parseInt(shelfLife, 10); const mat = maturation.trim() === '' ? 0 : parseInt(maturation, 10);
+    // Blank stays blank: an unknown shelf life or maturation is never turned into a number.
+    const shelf = shelfLife.trim() === '' ? null : parseInt(shelfLife, 10); const mat = maturation.trim() === '' ? null : parseInt(maturation, 10);
     const ingredients = rows.filter((r) => r.name.trim() || r.qty.trim()).map((r) => ({ materialName: r.name.trim(), quantityPerKg: Number(r.qty), unit: r.unit }));
     if (!productId) { showToast('Choose a product first.'); return; }
-    if (!(shelf > 0)) { showToast('Enter the shelf life in days.'); return; }
-    if (!(mat >= 0) || Number.isNaN(mat)) { showToast('Maturation days must be 0 or more.'); return; }
+    if (shelf !== null && !(shelf > 0)) { showToast('Shelf life must be a whole number of days above 0.'); return; }
+    if (mat !== null && (Number.isNaN(mat) || mat < 0)) { showToast('Maturation days must be 0 or more.'); return; }
+    if (submit && (shelf === null || mat === null)) { showToast('Shelf life and maturation must both be validated values before you can submit. Save as a draft until you have them.'); return; }
+    if (submit && evidence.trim().length < 10) { showToast('Add the evidence reference (lab report, specification or trial record) for these values.'); return; }
     if (ingredients.length === 0 || ingredients.some((i) => !i.materialName || !(i.quantityPerKg > 0))) { showToast('Every ingredient needs a name and a quantity above 0.'); return; }
     setBusy(true);
     try {
-      await saveRecipeForApproval({ productId, shelfLifeDays: shelf, maturationDays: mat, processNotes: notes.trim(), ingredients, submit });
+      await saveRecipeForApproval({ productId, shelfLifeDays: shelf, maturationDays: mat, processNotes: notes.trim(), ingredients, submit, evidenceReference: evidence.trim() });
       showToast(submit ? 'Recipe submitted for admin approval.' : 'Draft saved.');
       if (submit) router.back(); else await load();
     } catch (e: any) { showToast(e?.message ?? 'Could not save the recipe.'); }
@@ -75,10 +79,13 @@ export default function NewRecipeFormScreen() {
           {status === 'APPROVED' ? <Text style={styles.muted}>This recipe is approved. Saving changes creates a new draft; the approved recipe stays in use until the new one is approved.</Text> : null}
           {status === 'REJECTED' && reviewNote ? <Text style={styles.warn}>Rejected: {reviewNote}</Text> : null}
           {locked ? <Text style={styles.muted}>Under admin review. You can edit it after the review.</Text> : null}
+          <Text style={styles.muted}>Shelf life and maturation must come from validated evidence. Leave them blank until you have it: a blank value is kept as PENDING VALIDATION and the recipe cannot be submitted.</Text>
           <Text style={styles.label}>Shelf life (days)</Text>
           <TextInput editable={!locked} value={shelfLife} onChangeText={setShelfLife} keyboardType="number-pad" placeholder="e.g. 365" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
           <Text style={styles.label}>Maturation before QC (days)</Text>
-          <TextInput editable={!locked} value={maturation} onChangeText={setMaturation} keyboardType="number-pad" placeholder="0 if none" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
+          <TextInput editable={!locked} value={maturation} onChangeText={setMaturation} keyboardType="number-pad" placeholder="Validated days (0 only if validated as none)" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
+          <Text style={styles.label}>Evidence reference for these values</Text>
+          <TextInput editable={!locked} value={evidence} onChangeText={setEvidence} placeholder="e.g. Lab report no., specification title, trial record" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
           <Text style={styles.label}>Process notes</Text>
           <TextInput editable={!locked} value={notes} onChangeText={setNotes} multiline placeholder="Preparation and preservation steps" placeholderTextColor={Burgundy.creamMuted} style={[styles.input, { minHeight: 90, textAlignVertical: 'top', paddingTop: 10 }]} />
         </View>

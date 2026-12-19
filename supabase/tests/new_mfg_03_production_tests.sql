@@ -68,13 +68,13 @@ begin
   perform pg_temp.t_as('4');
   begin perform new_recipe_review(v_recipe, false, ''); perform pg_temp.t_ok('rejection needs a reason', false, 'ok');
   exception when others then perform pg_temp.t_ok('rejection needs a reason', true, sqlerrm); end;
-  perform new_recipe_review(v_recipe, true);
+  perform new_recipe_set_evidence(v_recipe, 'Fixture evidence: lab report TEST-LR-001'); perform new_recipe_review(v_recipe, true);
   select count(*) into v_snap from new_recipe_snapshots where recipe_id = v_recipe;
   perform pg_temp.t_ok('admin approval freezes an internal snapshot', v_snap = 1 and (select status = 'APPROVED' from new_recipes where id = v_recipe), '');
   perform pg_temp.t_as('2');
   v_recipe2 := new_recipe_save('prod-magaya', 90, 3, 'Matures 3 days', '[{"materialName":"Mango","quantityPerKg":0.5}]'::jsonb);
   perform new_recipe_submit(v_recipe2);
-  perform pg_temp.t_as('4'); perform new_recipe_review(v_recipe2, true);
+  perform pg_temp.t_as('4'); perform new_recipe_set_evidence(v_recipe2, 'Fixture evidence: lab report TEST-LR-001'); perform new_recipe_review(v_recipe2, true);
 
   -- production verification & FIFO consumption (expired lot skipped)
   perform pg_temp.t_as('2');

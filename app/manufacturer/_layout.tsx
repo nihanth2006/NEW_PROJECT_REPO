@@ -61,6 +61,7 @@ export default function ManufacturerLayout() {
       <Stack.Screen name="newRecipeDetails" />
       <Stack.Screen name="newRecipeTemplates" />
       <Stack.Screen name="newAdminProductMapping" />
+      <Stack.Screen name="newAdminRecipeReview" />
       <Stack.Screen name="newRecipeTemplateDetails" />
       <Stack.Screen name="newMonthlySalesPlanner" />
       <Stack.Screen name="newPurchaseOrders" />

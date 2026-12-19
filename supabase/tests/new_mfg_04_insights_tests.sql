@@ -41,7 +41,7 @@ begin
   perform pg_temp.t_as('2');
   v_recipe := new_recipe_save('prod-avakaya', 180, 0, '', '[{"materialName":"Mango","quantityPerKg":0.6},{"materialName":"Chilli Powder","quantityPerKg":0.1},{"materialName":"Salt","quantityPerKg":0.05}]'::jsonb);
   perform new_recipe_submit(v_recipe);
-  perform pg_temp.t_as('4'); perform new_recipe_review(v_recipe, true);
+  perform pg_temp.t_as('4'); perform new_recipe_set_evidence(v_recipe, 'Fixture evidence: lab report TEST-LR-001'); perform new_recipe_review(v_recipe, true);
   perform pg_temp.t_as('2');
   v_j := new_start_production('prod-avakaya', 50, 'Hall A', '', current_date);
   v_b := (v_j ->> 'batchId')::uuid; perform pg_temp.t_set('batch', v_b::text);

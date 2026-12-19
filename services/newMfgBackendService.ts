@@ -21,8 +21,9 @@ export const newMfgBackend = {
   dashboard: () => rpc<Record<string, any>>('new_manufacturer_dashboard'),
 
   // Recipes: manufacturer enters, admin approves. Versioning is internal (immutable snapshots) and never shown.
-  recipeSave: (productId: string, shelfLifeDays: number, maturationDays: number, processNotes: string, ingredients: RecipeIngredientInput[]) =>
+  recipeSave: (productId: string, shelfLifeDays: number | null, maturationDays: number | null, processNotes: string, ingredients: RecipeIngredientInput[]) =>
     rpc<string>('new_recipe_save', { p_product_id: productId, p_shelf_life_days: shelfLifeDays, p_maturation_days: maturationDays, p_process_notes: processNotes, p_ingredients: ingredients }),
+  recipeSetEvidence: (recipeId: string, evidence: string) => rpc<void>('new_recipe_set_evidence', { p_recipe_id: recipeId, p_evidence: evidence }),
   recipeSubmit: (recipeId: string) => rpc<void>('new_recipe_submit', { p_recipe_id: recipeId }),
   /** Admin only; the RPC refuses a manufacturer approving their own recipe. */
   recipeReview: (recipeId: string, approve: boolean, reason?: string) => rpc<string>('new_recipe_review', { p_recipe_id: recipeId, p_approve: approve, p_reason: reason ?? null }),

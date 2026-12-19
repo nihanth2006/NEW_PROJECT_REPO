@@ -184,6 +184,12 @@ export default function ManufacturerMoreScreen() {
             route: '/manufacturer/newAdminProductMapping',
           },
           {
+            icon: 'flask-outline' as const,
+            title: 'Recipe Review & Validation',
+            sub: 'Approve or reject recipes, record validated shelf life and maturation with evidence',
+            route: '/manufacturer/newAdminRecipeReview',
+          },
+          {
             icon: 'shield-checkmark-outline' as const,
             title: 'Admin Manufacturer Approvals',
             sub: 'Review pending registrations, FSSAI & KYC documents',

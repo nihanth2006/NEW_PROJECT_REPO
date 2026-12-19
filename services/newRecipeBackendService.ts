@@ -93,13 +93,15 @@ export function useNewRecipes() {
 /** Manufacturer saves a draft (or edits their open draft) and optionally submits it for admin approval. */
 export async function saveRecipeForApproval(args: {
   productId: string;
-  shelfLifeDays: number;
-  maturationDays: number;
+  shelfLifeDays: number | null;
+  maturationDays: number | null;
   processNotes: string;
   ingredients: { materialName: string; quantityPerKg: number; unit?: string }[];
   submit: boolean;
+  evidenceReference?: string;
 }): Promise<string> {
   const id = await newMfgBackend.recipeSave(args.productId, args.shelfLifeDays, args.maturationDays, args.processNotes, args.ingredients);
+  if (args.evidenceReference && args.evidenceReference.length >= 10) await newMfgBackend.recipeSetEvidence(id, args.evidenceReference);
   if (args.submit) await newMfgBackend.recipeSubmit(id);
   return id;
 }
