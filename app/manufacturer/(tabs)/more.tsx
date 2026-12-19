@@ -23,7 +23,7 @@ export default function ManufacturerMoreScreen() {
   const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
 
   const isAdmin = Boolean(customerUser?.isAdmin || customerUser?.role === 'admin');
-  const orgName = manufacturerProfile?.companyName || 'Sri Lakshmi Foods';
+  const orgName = manufacturerProfile?.companyName || 'Your business';
   const orgOwner =
     manufacturerProfile?.contactPersonName ||
     manufacturerProfile?.fullName ||

@@ -119,7 +119,7 @@ export default function ManufacturerDemandForecastingScreen() {
   );
 
   const avatarText =
-    (manufacturerProfile?.companyName || 'Sri Lakshmi Foods')
+    (manufacturerProfile?.companyName || 'Your business')
       .split(/\s+/)
       .slice(0, 2)
       .map((w) => w[0]?.toUpperCase() ?? '')

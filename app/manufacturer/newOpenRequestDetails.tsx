@@ -18,7 +18,6 @@ export default function NewOpenRequestDetailsScreen() {
   const params = useLocalSearchParams();
   const requestId = params.id as string;
   const showToast = useAppStore((s) => s.showToast);
-  const setActiveConversation = useAppStore((s) => s.setActiveConversation);
 
   const [request, setRequest] = useState<any>(null);
   const [responses, setResponses] = useState<any[]>([]);
@@ -49,9 +48,25 @@ export default function NewOpenRequestDetailsScreen() {
     reload();
   };
 
-  const handleOpenChat = (supplierUserId: string) => {
-    setActiveConversation('conv-1');
-    router.push('/shared/chat');
+  // Opens the real business conversation created when the offer was accepted.
+  // The legacy /shared/chat screen is demo-only and is not used here.
+  const handleOpenChat = (resp: any) => {
+    const conversationId = resp?.conversation_id;
+    if (!conversationId) {
+      showToast('The chat for this offer is not open yet. Accept the offer first.');
+      return;
+    }
+    router.push({
+      pathname: '/manufacturer/newManufacturerChatConversation',
+      params: {
+        conversationId: String(conversationId),
+        requestId,
+        supplierId: String(resp.supplier_user_id ?? ''),
+        listingId: '',
+        requirementId: '',
+        ingredientName: String(request?.ingredientName ?? ''),
+      },
+    } as any);
   };
 
   const handleCancel = async () => {
@@ -153,7 +168,7 @@ export default function NewOpenRequestDetailsScreen() {
                   <Button title="Accept Offer" compact onPress={() => handleAccept(resp.id)} />
                 )}
                 {resp.status === 'accepted' && (
-                  <Button title="Open Business Chat" compact onPress={() => handleOpenChat(resp.supplier_user_id)} />
+                  <Button title="Open Business Chat" compact onPress={() => handleOpenChat(resp)} />
                 )}
               </View>
             ))}

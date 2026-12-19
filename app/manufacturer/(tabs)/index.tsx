@@ -59,7 +59,7 @@ export default function ManufacturerDashboardScreen() {
 
   const isAdmin = Boolean(customerUser?.isAdmin || customerUser?.role === 'admin');
   const orgTitle =
-    manufacturerProfile?.companyName || 'Sri Lakshmi Foods & Hemavathi Stores';
+    manufacturerProfile?.companyName || 'Your business';
   const contactName =
     manufacturerProfile?.contactPersonName ||
     manufacturerProfile?.fullName ||

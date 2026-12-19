@@ -46,7 +46,7 @@ export default function ManufacturerProfileScreen() {
     }
   };
 
-  const companyName = manufacturerProfile?.companyName || 'Sri Lakshmi Foods';
+  const companyName = manufacturerProfile?.companyName || 'Your business';
   const contactOwner =
     manufacturerProfile?.contactPersonName ||
     manufacturerProfile?.fullName ||

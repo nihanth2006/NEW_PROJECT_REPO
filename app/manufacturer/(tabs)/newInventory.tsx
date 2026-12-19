@@ -175,7 +175,7 @@ export default function ManufacturerInventoryTabScreen() {
   const totalRawReservedKg = rawLots.reduce((s, l) => s + l.reservedQty, 0);
   const totalFinishedJars = finishedLots.reduce((s, l) => s + l.saleableJars, 0);
 
-  const orgTitle = manufacturerProfile?.companyName || 'Sri Lakshmi Foods';
+  const orgTitle = manufacturerProfile?.companyName || 'Your business';
   const avatarInitials =
     orgTitle
       .split(/\s+/)

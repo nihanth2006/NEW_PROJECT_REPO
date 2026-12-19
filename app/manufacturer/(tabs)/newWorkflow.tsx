@@ -54,7 +54,7 @@ export default function ManufacturerWorkflowTabScreen() {
   );
 
   const orgTitle =
-    manufacturerProfile?.companyName || 'Sri Lakshmi Foods & Hemavathi Stores';
+    manufacturerProfile?.companyName || 'Your business';
   const avatarInitials =
     orgTitle
       .split(/\s+/)
