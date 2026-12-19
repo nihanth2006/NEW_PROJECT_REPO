@@ -178,6 +178,12 @@ export default function ManufacturerMoreScreen() {
             testID: 'admin-unmapped-routing-btn',
           },
           {
+            icon: 'git-network-outline' as const,
+            title: 'Product Assignments',
+            sub: 'Assign each pickle to an approved manufacturer (super admin)',
+            route: '/manufacturer/newAdminProductMapping',
+          },
+          {
             icon: 'shield-checkmark-outline' as const,
             title: 'Admin Manufacturer Approvals',
             sub: 'Review pending registrations, FSSAI & KYC documents',
