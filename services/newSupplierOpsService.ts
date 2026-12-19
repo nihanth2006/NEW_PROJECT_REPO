@@ -73,6 +73,9 @@ export interface GodownInventoryRow {
 
 type Result<T = unknown> = { ok: true; data: T } | { ok: false; error: string };
 const fail = (error: string): { ok: false; error: string } => ({ ok: false, error });
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const NOT_FOUND_MSG = 'This record could not be found. Please open it from its list.';
+const isId = (v: unknown): v is string => typeof v === 'string' && UUID_RE.test(v);
 
 const n = (v: unknown) => Number(v ?? 0);
 
@@ -123,6 +126,7 @@ export const newSupplierOpsService = {
   },
 
   async getPurchaseOrder(id: string): Promise<Result<{ po: SupplierPo; history: { toStatus: string; note: string; createdAt: string }[] }>> {
+    if (!isId(id)) return fail(NOT_FOUND_MSG);
     if (!supabase) return fail('Backend is not configured.');
     const { data, error } = await supabase.from('new_purchase_orders').select('*').eq('id', id).maybeSingle();
     if (error) return fail(error.message);
@@ -160,6 +164,7 @@ export const newSupplierOpsService = {
   },
 
   async getShipment(id: string): Promise<Result<{ shipment: SupplierShipment; history: ShipmentHistoryRow[] }>> {
+    if (!isId(id)) return fail(NOT_FOUND_MSG);
     if (!supabase) return fail('Backend is not configured.');
     const { data, error } = await supabase.from('new_shipments').select('*').eq('id', id).maybeSingle();
     if (error) return fail(error.message);
@@ -308,6 +313,7 @@ export const newSupplierOpsService = {
   },
 
   async getGodown(id: string): Promise<Result<any>> {
+    if (!isId(id)) return fail(NOT_FOUND_MSG);
     if (!supabase) return fail('Backend is not configured.');
     const { data, error } = await supabase.from('new_supplier_godowns').select('*').eq('id', id).maybeSingle();
     if (error) return fail(error.message);
