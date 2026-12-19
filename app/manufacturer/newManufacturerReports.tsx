@@ -8,9 +8,13 @@ import { Button } from '@/components/common/Button';
 import { useAppStore } from '@/store/useAppStore';
 import { newMfgBackend } from '@/services/newMfgBackendService';
 import { formatINR } from '@/utils/format';
+import { newAnalytics } from '@/services/newAnalyticsService';
+import { newRowsToCsv, newSummaryToCsv, newReportRange } from '@/services/newReportExport';
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const PRESETS: { key: string; label: string; range: () => [string, string] }[] = [
+  { key: 'daily', label: 'Daily', range: () => { const r = newReportRange('daily'); return [r.from, r.to]; } },
+  { key: 'weekly', label: 'Weekly', range: () => { const r = newReportRange('weekly'); return [r.from, r.to]; } },
   { key: '30', label: 'Last 30 days', range: () => [iso(new Date(Date.now() - 29 * 86400000)), iso(new Date())] },
   { key: '90', label: 'Last 90 days', range: () => [iso(new Date(Date.now() - 89 * 86400000)), iso(new Date())] },
   { key: 'ytd', label: 'This year', range: () => [`${new Date().getFullYear()}-01-01`, iso(new Date())] },
@@ -21,12 +25,18 @@ export default function NewManufacturerReportsScreen() {
   const showToast = useAppStore((s) => s.showToast);
   const [preset, setPreset] = useState('30');
   const [data, setData] = useState<any | null>(null);
+  const [sales, setSales] = useState<any | null>(null);
+  const [salesErr, setSalesErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
   const load = useCallback(async (key: string) => {
     const [from, to] = (PRESETS.find((p) => p.key === key) ?? PRESETS[0]).range();
     setBusy(true);
-    try { setData(await newMfgBackend.report(from, to)); }
+    try {
+      setData(await newMfgBackend.report(from, to));
+      try { setSales(await newAnalytics.manufacturer(from, to)); setSalesErr(null); }
+      catch (e: any) { setSales(null); setSalesErr(e?.message ?? 'Sales analytics unavailable.'); }
+    }
     catch (e: any) { showToast(e?.message ?? 'Could not load the report.'); }
     finally { setBusy(false); }
   }, [showToast]);
@@ -34,13 +44,14 @@ export default function NewManufacturerReportsScreen() {
 
   const csv = () => {
     if (!data) return '';
-    const rows: (string | number)[][] = [['section', 'metric', 'value']];
-    for (const [sec, obj] of Object.entries<any>(data)) {
-      if (sec === 'range') continue;
-      if (Array.isArray(obj)) { obj.forEach((o) => rows.push([sec, o.batchCode ?? '', JSON.stringify(o)])); continue; }
-      for (const [k, v] of Object.entries<any>(obj)) rows.push([sec, k, Array.isArray(v) ? JSON.stringify(v) : v]);
+    const parts: string[] = [newSummaryToCsv({ purchasing: data.purchasing, receiving: data.receiving, production: data.production, quality: data.quality, sales: data.sales, outlets: data.outlets, stock: data.stock })];
+    if (Array.isArray(data.cost) && data.cost.length) parts.push(newRowsToCsv(data.cost));
+    if (sales) {
+      parts.push(newSummaryToCsv({ orders: sales.orders, dispatch: sales.dispatch, delivery: sales.delivery, revenue: { total: sales.revenue?.total }, recipes: sales.recipes, qc: sales.qc, preservation: sales.preservation, feedback: sales.feedback }));
+      if (Array.isArray(sales.productSales)) parts.push(newRowsToCsv(sales.productSales));
+      if (Array.isArray(sales.revenue?.monthly)) parts.push(newRowsToCsv(sales.revenue.monthly));
     }
-    return rows.map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
+    return parts.join('\r\n');
   };
   const exportCsv = async () => { try { await Share.share({ message: csv(), title: `PicklePro report ${data?.range?.from}–${data?.range?.to}` }); } catch { /* user dismissed */ } };
 
@@ -106,6 +117,16 @@ export default function NewManufacturerReportsScreen() {
               {line('Sellable jars (QC approved, unexpired)', Number(d.stock.sellableJars))}
               {line('Expired / recalled jars', Number(d.stock.expiredOrRecalledJars))}
             </>)}
+            {sec('Orders, dispatch and delivery (customer orders)', salesErr ? <Text style={styles.muted}>Not available yet: {salesErr}</Text> : sales ? <>
+              {line('Orders received', sales.orders.total)}
+              {line('Confirmed / rejected / cancelled', `${sales.orders.confirmed} / ${sales.orders.rejected} / ${sales.orders.cancelled}`)}
+              {line('Revenue (excl. rejected/cancelled)', formatINR(Number(sales.revenue.total)))}
+              {line('Avg hours confirm → dispatch', sales.dispatch.avgHoursConfirmToDispatch == null ? 'No data' : sales.dispatch.avgHoursConfirmToDispatch)}
+              {line('Delivered / failed', `${sales.delivery.delivered} / ${sales.delivery.failed}`)}
+              {line('On-time delivery', sales.delivery.onTimeRatePct == null ? 'No data' : `${sales.delivery.onTimeRatePct}%`)}
+              {line('Taste responses / avg rating', `${sales.feedback.tasteResponses} / ${sales.feedback.avgRating == null ? 'No data' : sales.feedback.avgRating}`)}
+              {sales.productSales.map((p: any) => line(`${p.productName ?? p.productId} (${p.units} units)`, formatINR(Number(p.revenue))))}
+            </> : <Text style={styles.muted}>Loading…</Text>)}
             <Button title="Share as CSV" fullWidth variant="secondary" onPress={exportCsv} />
           </>
         ) : null}
