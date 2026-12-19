@@ -19,9 +19,9 @@ callbacks fail with 401. It, `.env.example`, `scripts/*` and several docs point 
 `evinazsokefuaxxgrmob`. Fix these before using CI to deploy. Deploy manually with the CLI until then.
 
 ## 3. Migration inventory
-Applied live (50 versions, last = `new_stage3_01_business_data_setup`): phase1 ×6, customer ×11, mfg ×11, recipe_master ×16, security_01,
+Applied live (51 versions, last = `new_stage5_01_fk_indexes`): phase1 ×6, customer ×11, mfg ×11, recipe_master ×16, security_01,
 mapping_01, recipe_workflow_01, stage1_01, stage2_01, stage3_01.
-Pending (local only): `new_stage5_01_fk_indexes.sql` (59 additive indexes; shadow-verified).
+Applied live after approval: `new_stage5_01_fk_indexes.sql` (59 indexes; live check: 0 unindexed FKs, 0 invalid indexes).
 Not yet written, needs a decision: rewriting 22 RLS policies to `(select auth.uid())` (advisor WARN), and the AMOUNT_MISMATCH audit-row fix
 (insert is rolled back by the RAISE in `new_mark_order_paid`).
 

@@ -34,7 +34,7 @@ function has a fixed `search_path`; SECURITY DEFINER functions executable by ano
 Razorpay (code review + shadow tests): server-side order creation; checkout signature HMAC verified with constant-time compare AND payment fetched from Razorpay;
 PAID only for provider-`captured` with exact amount (SQL re-checks amount against order and payment); webhook HMAC-verified on raw body, idempotent by event id;
 B2B payments need exact captured amount. Live provider calls and real signatures were NOT exercised (no Razorpay secrets in this session) — Test-mode live run is PENDING USER APPROVAL.
-Performance advisor: 59 unindexed FKs → `new_stage5_01_fk_indexes.sql` (PROPOSED, shadow-verified); 22 `auth_rls_initplan` warnings, 4 multiple-permissive-policy warnings, 16 unused indexes (leave; tables empty/new) — NOT IMPLEMENTED.
+Performance advisor: 59 unindexed FKs → fixed by `new_stage5_01_fk_indexes` (applied live); 22 `auth_rls_initplan` warnings, 4 multiple-permissive-policy warnings, 16 unused indexes (leave; tables empty/new) — NOT IMPLEMENTED.
 Findings: (a) `new_mark_order_paid` loses its AMOUNT_MISMATCH audit row because the RAISE rolls it back (refusal is safe); (b) CI deploy workflow lists 11 non-existent functions and would turn JWT on for the webhook; (c) CI/`.env.example`/scripts reference project ref `wdkfukbblmdvkljkbiad`, not the live project.
 Backups / PITR / leaked-password protection: BLOCKED BY EXTERNAL CONFIGURATION (dashboard only; not verifiable here). Recovery procedure written, NOT drilled.
 Legacy tests: 48 analysed in `new_LEGACY_TEST_DISPOSITION.md` (none deleted; 38 retire, 10 rewrite — awaiting your approval).
@@ -42,7 +42,7 @@ Static checks: `tsc --noEmit` clean at last run; `bun test services/` 274 pass /
 Runbook: `new_DEPLOYMENT_RUNBOOK.md` (env vars, function and migration inventory, rollback, smoke test, monitoring).
 
 ## 4. Migrations
-Applied live (50): all through `new_stage3_01_business_data_setup` (each after your approval). Pending: `new_stage5_01_fk_indexes.sql` (PENDING USER APPROVAL).
+Applied live (51): all through `new_stage5_01_fk_indexes` (each after your approval; indexes VERIFIED AGAINST LIVE SUPABASE: 59 valid, 0 unindexed FKs). Pending: none.
 ## 5. Edge Functions
 12 deployed and ACTIVE, matching the 12 in the repo. None deployed or changed this run. No pending function changes.
 ## 6. Frontend

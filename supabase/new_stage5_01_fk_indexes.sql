@@ -1,5 +1,5 @@
 -- PicklePro Stage 5 — covering indexes for the 59 foreign keys the live performance advisor reports as unindexed.
--- STATUS: PROPOSED. NOT applied to live Supabase. Apply only after explicit approval.
+-- STATUS: APPLIED to live Supabase (user-approved "Apply index migration"); verified 59 indexes valid, 0 unindexed FKs remain.
 -- Additive and idempotent (create index if not exists). No data or policy changes. Locks: brief, tables are small.
 -- ROLLBACK: drop index if exists <name>; for each index below (all are prefixed new_fk_).
 create index if not exists new_fk_customer_products_category_id on public.customer_products (category_id);
