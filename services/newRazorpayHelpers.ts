@@ -70,7 +70,7 @@ export function resolveRazorpayCredentials(
     env.RAZORPAY_KEY_ID || env.VITE_RAZORPAY_KEY_ID || env.EXPO_PUBLIC_RAZORPAY_KEY_ID
   );
   const rawKeySecret = normalizeSecretEnvValue(
-    env.RAZORPAY_KEY_SECRET || env.VITE_RAZORPAY_KEY_SECRET
+    env.RAZORPAY_KEY_SECRET
   );
 
   const keyId = isPlaceholderSecret(rawKeyId) ? '' : rawKeyId;

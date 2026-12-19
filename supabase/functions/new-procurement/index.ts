@@ -234,11 +234,11 @@ Deno.serve(async (req) => {
         // Accept / decline a manufacturer requirement. Quoting a price is not implemented here.
         const id = body.recipientId;
         if (!isUuid(id)) throw new HttpError(400, 'recipientId must be a valid UUID.');
-        const decision = String(body.action ?? body.decision ?? '').toUpperCase();
+        const decision = String(body.decision ?? '').toUpperCase(); // body.action is the router field, never the decision
         if (decision === 'QUOTE') {
           throw new HttpError(501, 'Quoting a price for a requirement is not implemented yet.', { code: 'NOT_IMPLEMENTED', action: 'QUOTE' });
         }
-        if (decision !== 'ACCEPT' && decision !== 'DECLINE') throw new HttpError(400, 'action must be ACCEPT or DECLINE.');
+        if (decision !== 'ACCEPT' && decision !== 'DECLINE') throw new HttpError(400, 'decision must be ACCEPT or DECLINE.');
         const note = typeof body.note === 'string' ? body.note.trim().slice(0, 500) : '';
         // The database enforces that only the requirement's supplier may respond and only from valid states.
         await callRpc(userClient, 'new_confirm_requirement_and_reserve_stock', {

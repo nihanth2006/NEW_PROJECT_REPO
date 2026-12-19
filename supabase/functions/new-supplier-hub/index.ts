@@ -290,12 +290,21 @@ Deno.serve(async (req) => {
     }
 
     if (action === 'update_godown') {
-      const { data, error } = await db.rpc('new_update_godown_and_sync_ingredients', {
-        p_godown_id: uuid(p.godownId, 'Godown'), p_godown_name: str(p.godownName, 120), p_address: str(p.address, 300),
-        p_city: str(p.city, 80), p_state: str(p.state, 80), p_postal_code: str(p.postalCode, 12),
-      });
-      if (error || !data) throw dbError(error, 'Unable to update godown.');
-      return json(200, { ok: true, godown: mapDbGodown(data) });
+      // No database function exists for this; ownership is enforced by RLS (godowns_owner_all) plus an explicit owner filter.
+      const godownId = uuid(p.godownId, 'Godown');
+      const name = str(p.godownName, 120), city = str(p.city, 80);
+      if (!name || !city) throw new HttpError(400, 'Godown name and city are required.');
+      const patch = { godown_name: name, address: str(p.address, 300), city, state: str(p.state, 80), postal_code: str(p.postalCode, 12) };
+      const { data: g, error: gErr } = await db.from('new_supplier_godowns').update(patch)
+        .eq('id', godownId).eq('supplier_user_id', userId).select('*').maybeSingle();
+      if (gErr) throw dbError(gErr, 'Unable to update godown.');
+      if (!g) throw new HttpError(404, 'Target godown not found for your supplier account.');
+      // Keep the denormalised address fields on this supplier's own listings in step.
+      const { error: sErr } = await db.from('new_supplier_ingredients')
+        .update({ godown_name: g.godown_name, godown_address: g.address, city: g.city, state: g.state, postal_code: g.postal_code })
+        .eq('godown_id', g.id).eq('supplier_user_id', userId);
+      if (sErr) throw dbError(sErr, 'Godown saved but listings could not be updated.');
+      return json(200, { ok: true, godown: mapDbGodown(g) });
     }
 
     if (action === 'create_ingredient' || action === 'update_ingredient') {

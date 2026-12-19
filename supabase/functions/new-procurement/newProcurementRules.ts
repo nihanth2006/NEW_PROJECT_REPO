@@ -27,6 +27,7 @@ export const MANUFACTURER_ACTIONS: ReadonlySet<ProcurementAction> = new Set<Proc
 
 export const SUPPLIER_ACTIONS: ReadonlySet<ProcurementAction> = new Set<ProcurementAction>([
   'supplier_requests',
+  'supplier_inbox',
   'respond_request',
 ]);
 
