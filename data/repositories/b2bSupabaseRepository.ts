@@ -565,6 +565,22 @@ function mapProcurementNotification(r: any): ProcurementNotification {
   };
 }
 
+/** Maps a row of the live `notifications` table (written by new_notify) to the procurement-notification shape the UI uses. */
+function mapNewNotificationAsProcurement(r: any): ProcurementNotification {
+  return {
+    id: String(r.id),
+    recipientUserId: String(r.user_id),
+    recipientRole: r.role === 'supplier' ? 'supplier' : 'manufacturer',
+    eventType: (r.notification_type ?? 'GENERAL') as ProcurementNotification['eventType'],
+    title: r.title ?? '',
+    body: r.body ?? '',
+    targetRoute: r.target_route ?? '/shared/notifications',
+    referenceId: r.order_id ?? undefined,
+    isRead: !r.unread,
+    createdAt: r.created_at ?? new Date().toISOString(),
+  };
+}
+
 export const b2bSupabaseRepository = {
   isConfigured(): boolean {
     return isSupabaseConfigured();
@@ -857,52 +873,6 @@ export const b2bSupabaseRepository = {
         time_remaining: q.timeRemaining,
       })
       .eq('id', q.id);
-  },
-
-  async upsertSupplierOrder(order: SupplierOrder): Promise<void> {
-    if (!supabase) return;
-    const { data: userRes } = await supabase.auth.getUser();
-    if (!userRes.user) return;
-    await supabase.from('supplier_orders').upsert({
-      id: order.id,
-      owner_id: userRes.user.id,
-      manufacturer_name: order.manufacturerName,
-      address: order.address,
-      created_date: order.createdDate,
-      delivery_by: order.deliveryBy,
-      ingredient_name: order.ingredientName,
-      grade: order.grade,
-      lot_id: order.lotId,
-      quantity_kg: order.quantityKg,
-      price_per_kg: order.pricePerKg,
-      delivery_charge: order.deliveryCharge,
-      total_value: order.totalValue,
-      payment_terms: order.paymentTerms,
-      status: order.status,
-      image: order.image,
-    });
-  },
-
-  async upsertShipment(shp: ShipmentTracking): Promise<void> {
-    if (!supabase) return;
-    const { data: userRes } = await supabase.auth.getUser();
-    if (!userRes.user) return;
-    await supabase.from('shipments').upsert({
-      id: shp.id,
-      owner_id: userRes.user.id,
-      order_id: shp.orderId,
-      buyer_name: shp.buyerName,
-      ingredient_summary: shp.ingredientSummary,
-      origin: shp.origin,
-      destination: shp.destination,
-      dispatched_date: shp.dispatchedDate,
-      expected_date: shp.expectedDate,
-      vehicle_ref: shp.vehicleRef,
-      packages: shp.packages,
-      status: shp.status,
-      current_step_index: shp.currentStepIndex,
-      steps: shp.steps,
-    });
   },
 
   async upsertInvoice(inv: InvoiceRecord): Promise<void> {
@@ -1475,111 +1445,13 @@ export const b2bSupabaseRepository = {
         rpcErr?.code === '42883' ||
         Boolean(rpcErr?.message?.includes('get_registered_fpos_for_procurement'));
 
-      const [spRes, ingRes, lstRes, qcRes, shpRes, qtRes] = await Promise.all([
-        supabase
-          .from('supplier_profiles')
-          .select('id, org_name, supplier_type, contact_person, email, mobile, verification_status, aadhaar_verified'),
-        supabase.from('supplier_ingredients').select('*'),
-        Promise.resolve({ data: [] as any[], error: null }),
-        supabase.from('quality_records').select('*'),
-        supabase.from('shipments').select('*'),
-        supabase.from('quotations').select('*'),
-      ]);
-
-      if (spRes.error && ingRes.error) {
-        return {
-          fpos: [],
-          error: rpcErr?.message || spRes.error.message || 'Unable to load FPO records from Supabase',
-          migrationPending,
-        };
-      }
-
-      const ingredients = (ingRes.data ?? []).map(mapIngredient);
-      const listings = !lstRes.error && Array.isArray(lstRes.data) ? lstRes.data.map(mapFpoListing) : [];
-      const qcs = (qcRes.data ?? []).map(mapQuality);
-      const ships = (shpRes.data ?? []).map(mapShipment);
-      const quotes = (qtRes.data ?? []).map(mapQuotation);
-      const rawProfiles = spRes.data ?? [];
-
-      const byFpo = new Map<string, RegisteredFpoRecord>();
-      const listingsByFpo = new Map<string, FpoProductListing[]>();
-      for (const sp of rawProfiles) {
-        byFpo.set(String(sp.id), {
-          id: String(sp.id),
-          orgName: sp.org_name ?? 'Registered FPO',
-          supplierType: sp.supplier_type ?? 'Farmer Producer Organization',
-          contactPerson: sp.contact_person ?? '',
-          email: sp.email ?? '',
-          mobile: sp.mobile ?? '',
-          city: '',
-          district: '',
-          state: '',
-          pinCode: '',
-          locationLabel: 'Registered FPO',
-          serviceableLocations: [],
-          estimatedLeadDays: 3,
-          fssaiOrRegNo: '',
-          verificationStatus: sp.verification_status ?? 'Pending',
-          aadhaarVerified: Boolean(sp.aadhaar_verified),
-          docsVerified: sp.verification_status === 'Verified',
-          description: '',
-          inventory: [],
-          qualityRecords: [],
-          shipments: [],
-          quotations: [],
-        });
-      }
-
-      // Attach relational inventory/listings/QC/shipments/quotations by owner_id/fpo_id
-      const ingRaw = ingRes.data ?? [];
-      ingRaw.forEach((raw: any, i: number) => {
-        const key = String(raw.fpo_id ?? raw.owner_id ?? '');
-        if (key && byFpo.has(key)) {
-          byFpo.get(key)!.inventory.push(ingredients[i]);
-        }
-      });
-
-      listings.forEach((lst) => {
-        const key = lst.fpoId;
-        if (key && byFpo.has(key)) {
-          const arr = listingsByFpo.get(key) ?? [];
-          arr.push(lst);
-          listingsByFpo.set(key, arr);
-        }
-      });
-
-      for (const [fpoId, fpo] of byFpo.entries()) {
-        const fpoListings = listingsByFpo.get(fpoId) ?? [];
-        if (fpoListings.length > 0) {
-          fpo.inventory = mergeListingsIntoFpoInventory(fpo.inventory, fpoListings);
-        }
-      }
-
-      const qcRaw = qcRes.data ?? [];
-      qcRaw.forEach((raw: any, i: number) => {
-        const key = String(raw.fpo_id ?? raw.owner_id ?? '');
-        if (key && byFpo.has(key)) {
-          byFpo.get(key)!.qualityRecords.push(qcs[i]);
-        }
-      });
-
-      const shpRaw = shpRes.data ?? [];
-      shpRaw.forEach((raw: any, i: number) => {
-        const key = String(raw.fpo_id ?? raw.owner_id ?? '');
-        if (key && byFpo.has(key)) {
-          byFpo.get(key)!.shipments.push(ships[i]);
-        }
-      });
-
-      const qtRaw = qtRes.data ?? [];
-      qtRaw.forEach((raw: any, i: number) => {
-        const key = String(raw.fpo_id ?? raw.owner_id ?? '');
-        if (key && byFpo.has(key)) {
-          byFpo.get(key)!.quotations.push(quotes[i]);
-        }
-      });
-
-      return { fpos: Array.from(byFpo.values()), migrationPending };
+      // The legacy fallback read supplier_ingredients, quality_records, shipments and quotations, which do not exist on live.
+      // Without the Edge Function or the RPC there is no source for FPO records, so report it rather than guess.
+      return {
+        fpos: [],
+        error: rpcErr?.message || apiRes.error || 'FPO directory is unavailable right now.',
+        migrationPending,
+      };
     } catch (e: any) {
       return { fpos: [], error: e?.message ?? 'Failed to fetch FPO records' };
     }
@@ -2039,14 +1911,8 @@ export const b2bSupabaseRepository = {
       const { data: userRes } = await supabase.auth.getUser();
       if (!userRes.user) return { matches: [] };
 
-      const { data, error } = await supabase
-        .from('manufacturer_listing_matches')
-        .select('*')
-        .eq('manufacturer_id', userRes.user.id)
-        .order('created_at', { ascending: false });
-
-      if (error) return { matches: [], error: error.message };
-      return { matches: (data ?? []).map(mapListingMatch) };
+      // Retired: `manufacturer_listing_matches` does not exist on live and has no replacement feed yet.
+      return { matches: [] };
     } catch (e: any) {
       return { matches: [], error: e?.message ?? 'Unable to load listing matches' };
     }
@@ -2096,15 +1962,8 @@ export const b2bSupabaseRepository = {
         };
       }
 
-      const { data, error } = await supabase
-        .from('procurement_notifications')
-        .select('*')
-        .eq('recipient_user_id', userRes.user.id)
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (error) return { notifications: [], error: error.message };
-      return { notifications: (data ?? []).map(mapProcurementNotification) };
+      // Retired: `procurement_notifications` does not exist on live. Alerts are written to `notifications`, which the screen loads.
+      return { notifications: [] };
     } catch (e: any) {
       return { notifications: [], error: e?.message ?? 'Unable to load procurement notifications' };
     }
@@ -2112,18 +1971,15 @@ export const b2bSupabaseRepository = {
 
   async markProcurementNotificationRead(id: string): Promise<void> {
     if (!supabase) return;
-    await supabase.from('procurement_notifications').update({ is_read: true }).eq('id', id);
+    // Retired legacy table: nothing to mark. Read state for `notifications` is handled by markNotificationRead.
   },
 
   async markAllProcurementNotificationsRead(role: 'supplier' | 'manufacturer'): Promise<void> {
     if (!supabase) return;
     const { data: userRes } = await supabase.auth.getUser();
     if (!userRes.user) return;
-    await supabase
-      .from('procurement_notifications')
-      .update({ is_read: true })
-      .eq('recipient_user_id', userRes.user.id)
-      .eq('recipient_role', role);
+    // Retired legacy table: nothing to mark (see markNotificationRead for live notifications).
+    void role;
   },
 
   async respondToIncomingRequest(params: {
@@ -2352,69 +2208,19 @@ export const b2bSupabaseRepository = {
       .channel(createUniqueRealtimeTopic(`picklepro-marketplace-${userId}`))
       .on(
         'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'procurement_notifications',
-          filter: `recipient_user_id=eq.${userId}`,
-        },
+        { event: '*', schema: 'public', table: 'notifications', filter: `user_id=eq.${userId}` },
         (payload) => {
           const notif =
-            payload.eventType === 'INSERT' &&
-            payload.new &&
-            typeof payload.new === 'object'
-              ? mapProcurementNotification(payload.new)
+            payload.eventType === 'INSERT' && payload.new && typeof payload.new === 'object'
+              ? mapNewNotificationAsProcurement(payload.new)
               : undefined;
-          emitDebounced('procurement_notifications', payload.eventType, notif);
+          emitDebounced('notifications', payload.eventType, notif);
         }
       )
       .on(
         'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'fpo_request_recipients',
-          filter: `fpo_id=eq.${userId}`,
-        },
-        (payload) => emitDebounced('fpo_request_recipients', payload.eventType)
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'fpo_request_recipients',
-          filter: `manufacturer_id=eq.${userId}`,
-        },
-        (payload) => emitDebounced('fpo_request_recipients', payload.eventType)
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'fpo_quotes',
-        },
-        (payload) => emitDebounced('fpo_quotes', payload.eventType)
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'purchase_orders',
-        },
-        (payload) => emitDebounced('purchase_orders', payload.eventType)
-      )
-      .on(
-        'postgres_changes',
-        {
-          event: '*',
-          schema: 'public',
-          table: 'manufacturer_listing_matches',
-          filter: `manufacturer_id=eq.${userId}`,
-        },
-        (payload) => emitDebounced('manufacturer_listing_matches', payload.eventType)
+        { event: '*', schema: 'public', table: 'new_purchase_orders' },
+        (payload) => emitDebounced('new_purchase_orders', payload.eventType)
       )
       .subscribe();
 

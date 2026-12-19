@@ -319,9 +319,6 @@ interface AppState {
   // Supplier actions
   submitQuotationOffer: (id: string, offeredPricePerKg: number, deliveryCharge: number, paymentTerms: string, isDraft?: boolean) => void;
   declineQuotation: (id: string) => void;
-  acceptSupplierOrder: (orderId: string) => void;
-  recordDispatch: (orderId: string, vehicleRef: string, packages: string, expectedDate: string) => ShipmentTracking;
-  advanceShipmentStep: (shipmentId: string) => void;
   createInvoice: (buyerName: string, poId: string, amount: number) => InvoiceRecord;
   markInvoicePaid: (invoiceId: string) => void;
   addQualityRecord: (ingredientName: string, lotId: string, notes: string) => void;
@@ -457,7 +454,6 @@ interface AppState {
     recommendedKg: number;
     forecastSummaryNote: string;
   }) => { ok: boolean; error?: string };
-  createManufacturerPO: (supplierName: string, ingredientName: string, qtyKg: number, pricePerKg: number) => SupplierOrder;
   updateComplaintSeverity: (id: string, severity: ManufacturerComplaint['severity'], category?: string) => void;
   loadRegisteredFpos: () => Promise<RegisteredFpoRecord[]>;
   evaluateAndSaveProcurementRequest: (
@@ -1552,108 +1548,6 @@ export const useAppStore = create<AppState>()(
         if (updatedQ) {
           b2bSupabaseRepository.updateQuotation(updatedQ).catch(() => {});
         }
-      },
-
-      acceptSupplierOrder: (orderId) => {
-        const order = get().supplierOrders.find((o) => o.id === orderId);
-        let updatedOrder: SupplierOrder | undefined;
-        let updatedIng: SupplierIngredient | undefined;
-        set({
-          supplierOrders: get().supplierOrders.map((o) => {
-            if (o.id !== orderId) return o;
-            updatedOrder = { ...o, status: 'CONFIRMED' };
-            return updatedOrder;
-          }),
-          supplierIngredients: order
-            ? get().supplierIngredients.map((ing) => {
-                if (ing.lotId !== order.lotId) return ing;
-                updatedIng = {
-                  ...ing,
-                  availableKg: Math.max(0, ing.availableKg - order.quantityKg),
-                  reservedKg: ing.reservedKg + order.quantityKg,
-                };
-                return updatedIng;
-              })
-            : get().supplierIngredients,
-          toastMessage: `Order ${orderId} confirmed & stock reserved`,
-        });
-        if (updatedOrder) {
-          b2bSupabaseRepository.upsertSupplierOrder(updatedOrder).catch(() => {});
-          b2bSupabaseRepository.updateMarketplacePoStatus(orderId, 'CONFIRMED').catch(() => {});
-        }
-        if (updatedIng) b2bSupabaseRepository.upsertIngredient(updatedIng).catch(() => {});
-      },
-
-      recordDispatch: (orderId, vehicleRef, packages, expectedDate) => {
-        const order = get().supplierOrders.find((o) => o.id === orderId);
-        const shp: ShipmentTracking = {
-          id: `SHP-2026-${Math.floor(100 + Math.random() * 899)}`,
-          orderId,
-          buyerName: order?.manufacturerName ?? 'Sri Lakshmi Foods',
-          ingredientSummary: `${order?.quantityKg ?? 1200} kg ${order?.ingredientName ?? 'Raw Mango'}`,
-          origin: 'Chittoor, Andhra Pradesh',
-          destination: order?.address ?? 'Hyderabad, Telangana',
-          dispatchedDate: '18 June',
-          expectedDate,
-          vehicleRef: vehicleRef || 'AP 03 TX 4582',
-          packages: packages || '60 crates',
-          status: 'IN TRANSIT',
-          currentStepIndex: 4,
-          steps: [
-            { label: 'Order confirmed', timestamp: '16 Jun, 11:20 AM', completed: true },
-            { label: 'Preparing', timestamp: '17 Jun, 9:15 AM', completed: true },
-            { label: 'Ready for dispatch', timestamp: '18 Jun, 7:40 AM', completed: true },
-            { label: 'Dispatched', timestamp: 'Just now', completed: true },
-            {
-              label: 'In transit',
-              timestamp: 'Active transit',
-              completed: true,
-              current: true,
-              note: `Vehicle ${vehicleRef || 'AP 03 TX 4582'} en route to ${order?.manufacturerName ?? 'buyer'}.`,
-            },
-            { label: 'Delivered', timestamp: 'Awaiting receipt confirmation', completed: false },
-          ],
-        };
-        let updatedOrder: SupplierOrder | undefined;
-        set({
-          supplierOrders: get().supplierOrders.map((o) => {
-            if (o.id !== orderId) return o;
-            updatedOrder = { ...o, status: 'DISPATCHED' };
-            return updatedOrder;
-          }),
-          shipments: [shp, ...get().shipments],
-          toastMessage: `Dispatch ${shp.id} recorded`,
-        });
-        if (updatedOrder) {
-          b2bSupabaseRepository.upsertSupplierOrder(updatedOrder).catch(() => {});
-          b2bSupabaseRepository.updateMarketplacePoStatus(orderId, 'DISPATCHED').catch(() => {});
-        }
-        b2bSupabaseRepository.upsertShipment(shp).catch(() => {});
-        return shp;
-      },
-
-      advanceShipmentStep: (shipmentId) => {
-        let updatedShipment: ShipmentTracking | undefined;
-        set({
-          shipments: get().shipments.map((s) => {
-            if (s.id !== shipmentId) return s;
-            const nextSteps = s.steps.map((st, idx) => ({
-              ...st,
-              completed: true,
-              current: idx === s.steps.length - 1,
-              timestamp: idx === s.steps.length - 1 ? 'Just confirmed' : st.timestamp,
-            }));
-            updatedShipment = {
-              ...s,
-              status: 'DELIVERED',
-              currentStepIndex: s.steps.length - 1,
-              steps: nextSteps,
-            };
-            return updatedShipment;
-          }),
-          toastMessage: 'Delivery receipt recorded',
-        });
-        if (updatedShipment) b2bSupabaseRepository.upsertShipment(updatedShipment).catch(() => {});
       },
 
       createInvoice: (buyerName, poId, amount) => {
@@ -3792,32 +3686,6 @@ export const useAppStore = create<AppState>()(
           toastMessage: `Prefilled 6-step batch wizard for ${recipe.productName} (${safeTargetKg} kg). Review and submit when ready.`,
         });
         return { ok: true };
-      },
-
-      createManufacturerPO: (supplierName, ingredientName, qtyKg, pricePerKg) => {
-        const po: SupplierOrder = {
-          id: `PO-2026-${Math.floor(85 + Math.random() * 900)}`,
-          manufacturerName: supplierName,
-          address: 'Jeedimetla Industrial Area, Hyderabad 500055',
-          createdDate: '16 Jun 2026',
-          deliveryBy: '23 June 2026',
-          ingredientName,
-          grade: 'Grade A',
-          lotId: 'LOT-NEW-2026',
-          quantityKg: qtyKg,
-          pricePerKg,
-          deliveryCharge: 3500,
-          totalValue: qtyKg * pricePerKg + 3500,
-          paymentTerms: '50% advance · Balance in 15 days',
-          status: 'NEW',
-          image: IMAGES.mango,
-        };
-        set({
-          supplierOrders: [po, ...get().supplierOrders],
-          toastMessage: `Purchase order ${po.id} sent to ${supplierName}`,
-        });
-        b2bSupabaseRepository.upsertSupplierOrder(po).catch(() => {});
-        return po;
       },
 
       updateComplaintSeverity: (id, severity, category) => {
