@@ -36,3 +36,13 @@ Only test identities exist for manufacturer/supplier ("Test Pickles Pvt", "Test 
 
 ## Status label
 BLOCKED BY BUSINESS DATA. Workflows, authorization, audit and immutability are implemented and tested; the data entry itself is awaiting verified business input.
+
+## Update — setup workflow built (migration PROPOSED, not applied live)
+`supabase/new_stage3_01_business_data_setup.sql` adds (shadow-tested 49/0, `supabase/tests/new_stage3_tests.sql`):
+- `new_admin_product_readiness()` — admin-only, read-only: all 56 products with 10 readiness checks, missing list, completion %, awaiting-approval counts. Unvalidated values stay NULL/PENDING_VALIDATION.
+- `new_product_cost_inputs` + append-only history, `new_cost_input_save` (admin or the approved manufacturer the product is assigned to; actual amount > 0 and evidence required; versioned, never edited in place) and `new_cost_input_review` (Super Admin only; cannot approve own entry; reject needs a reason).
+- `new_raw_opening_stock` — approved manufacturers only; counted quantity + count evidence required; unit cost optional (NULL = price missing); expired stock refused; posts a ledger RECEIVED entry.
+Existing validation (`new_admin_template_set_validation`), Super Admin-only mapping to APPROVED manufacturers only (`new_admin_assign_product`), supplier price entry (`price_per_kg` NULL or > 0) are reused unchanged. Existing gates are untouched and re-tested: no production without an APPROVED recipe (needs validated shelf life + maturation), MRP skips products without one, finished stock needs completed maturation + QC.
+Screens: `/manufacturer/newAdminBusinessReadiness` (admin menu), `/manufacturer/newProductCostInputs`, `/manufacturer/newOpeningStock` (manufacturer menu). Until the migration is applied live the readiness screen shows its error/retry state.
+Checklist for you: `supabase/new_BUSINESS_DATA_CHECKLIST_56_PRODUCTS.md` and fill-in sheet `supabase/new_business_data_input_template.csv`.
+Note: the legacy `new_admin_set_product_manufacturer` (used by the `new-customer-orders` function) still lets a verification admin map products; the screens use the Super Admin-only RPC. Tightening the legacy path would change a deployed function and was not done.

@@ -163,6 +163,18 @@ export default function ManufacturerMoreScreen() {
       route: '/manufacturer/newManufacturerReports',
     },
     {
+      icon: 'cube-outline',
+      title: 'Opening Stock',
+      sub: 'Record counted raw-material stock (evidence required, price optional)',
+      route: '/manufacturer/newOpeningStock',
+    },
+    {
+      icon: 'pricetags-outline',
+      title: 'Packaging & Labour Costs',
+      sub: 'Enter actual costs with evidence for products assigned to you',
+      route: '/manufacturer/newProductCostInputs',
+    },
+    {
       icon: 'bar-chart-outline',
       title: 'Outlet Sales & Performance Reports',
       sub: 'View retail packet revenue, settlement history & stock reports',
@@ -188,6 +200,12 @@ export default function ManufacturerMoreScreen() {
             title: 'Recipe Review & Validation',
             sub: 'Approve or reject recipes, record validated shelf life and maturation with evidence',
             route: '/manufacturer/newAdminRecipeReview',
+          },
+          {
+            icon: 'checkmark-done-outline' as const,
+            title: 'Business Data Readiness',
+            sub: 'All products: validation, manufacturer, recipe, costs and stock status',
+            route: '/manufacturer/newAdminBusinessReadiness',
           },
           {
             icon: 'stats-chart-outline' as const,
