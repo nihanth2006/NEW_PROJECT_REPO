@@ -37,7 +37,7 @@ Only test identities exist for manufacturer/supplier ("Test Pickles Pvt", "Test 
 ## Status label
 BLOCKED BY BUSINESS DATA. Workflows, authorization, audit and immutability are implemented and tested; the data entry itself is awaiting verified business input.
 
-## Update — setup workflow built (migration PROPOSED, not applied live)
+## Update — setup workflow built (migration APPLIED live after user approval)
 `supabase/new_stage3_01_business_data_setup.sql` adds (shadow-tested 49/0, `supabase/tests/new_stage3_tests.sql`):
 - `new_admin_product_readiness()` — admin-only, read-only: all 56 products with 10 readiness checks, missing list, completion %, awaiting-approval counts. Unvalidated values stay NULL/PENDING_VALIDATION.
 - `new_product_cost_inputs` + append-only history, `new_cost_input_save` (admin or the approved manufacturer the product is assigned to; actual amount > 0 and evidence required; versioned, never edited in place) and `new_cost_input_review` (Super Admin only; cannot approve own entry; reject needs a reason).
@@ -46,3 +46,9 @@ Existing validation (`new_admin_template_set_validation`), Super Admin-only mapp
 Screens: `/manufacturer/newAdminBusinessReadiness` (admin menu), `/manufacturer/newProductCostInputs`, `/manufacturer/newOpeningStock` (manufacturer menu). Until the migration is applied live the readiness screen shows its error/retry state.
 Checklist for you: `supabase/new_BUSINESS_DATA_CHECKLIST_56_PRODUCTS.md` and fill-in sheet `supabase/new_business_data_input_template.csv`.
 Note: the legacy `new_admin_set_product_manufacturer` (used by the `new-customer-orders` function) still lets a verification admin map products; the screens use the Super Admin-only RPC. Tightening the legacy path would change a deployed function and was not done.
+
+### Live verification of the Stage 3 migration
+
+Applied live after the user's explicit approval. Checked in a rolled-back transaction (14/14 passed): the Super Admin sees 56 products, none ready, shelf life NULL for all; a verification admin can view readiness; customer, manufacturer, supplier, attacker and anonymous users are denied; cost entry and review are role-restricted; invalid opening stock is rejected with nothing written; the cost tables have RLS on with no client write grants. The cost tables and raw material lots are still empty, so no business data was created. The readiness screen was also loaded in a browser against live and shows 56 of 56 products.
+
+Still required from the business: the verified data listed in `new_BUSINESS_DATA_CHECKLIST_56_PRODUCTS.md`.

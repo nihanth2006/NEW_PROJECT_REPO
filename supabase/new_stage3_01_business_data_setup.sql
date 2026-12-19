@@ -1,5 +1,5 @@
 -- PicklePro · Stage 3 · business-data setup: readiness overview, packaging/labour cost inputs, opening stock.
--- STATUS: PROPOSED. Not applied to live Supabase. Apply only after explicit approval.
+-- STATUS: APPLIED to live Supabase (user-approved "Apply Stage 3 migration") via apply_migration; live checks passed.
 -- Depends on: new_mfg_01..03, new_recipe_master / workflow, new_mapping_01, new_stage1_01.
 -- Principles
 --  * No value is defaulted or estimated. A cost that has not been entered is NULL / absent; an unapproved value stays PENDING_VALIDATION.
