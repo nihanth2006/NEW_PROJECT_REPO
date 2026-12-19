@@ -91,7 +91,7 @@ export function adminView(d: any): NewAnalyticsView {
       { label: 'Manufacturers', value: fmtCount(u.manufacturers) },
       { label: 'Orders', value: fmtCount(o.total) },
       { label: 'Platform sales', value: fmtInr(o.platformSales), hint: `Paid ${fmtInr(o.paidValue)}` },
-      { label: 'Pending verification', value: `${fmtCount(p.suppliers)} suppliers · ${fmtCount(p.manufacturers)} manufacturers` },
+      { label: 'Pending verification', value: `${fmtCount(p.suppliers)} / ${fmtCount(p.manufacturers)}`, hint: 'suppliers / manufacturers' },
       { label: 'Production batches', value: fmtCount(op.productionBatches) },
       { label: 'Admin actions', value: fmtCount(op.adminActions) },
     ],

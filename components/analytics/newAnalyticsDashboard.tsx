@@ -52,7 +52,11 @@ export function NewAnalyticsDashboard(p: Props) {
     const { from, to } = rangeFor(preset);
     setBusy(true); setError(null);
     try { setData(await p.load(from, to)); }
-    catch (e: any) { setData(null); setError(e?.message ?? 'Could not load analytics.'); }
+    catch (e: any) {
+      setData(null);
+      const m = String(e?.message ?? '');
+      setError(/failed to fetch|network|timeout/i.test(m) ? 'Could not reach the server. Check your connection and try again.' : m || 'Could not load analytics.');
+    }
     finally { setBusy(false); }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [preset, p.allowed]);
@@ -100,10 +104,10 @@ export function NewAnalyticsDashboard(p: Props) {
                     </View>
                   ))}
                 </View>
-                {view.charts.filter((c) => c.points.length > 0).map((c) => (
+                {view.charts.filter((c) => c.points.some((pt) => pt.value > 0)).map((c) => (
                   <View key={c.title} style={styles.card}><FrostedBackdrop />
                     <Text style={styles.h}>{c.title}</Text>
-                    <MiniBarChart data={c.points.slice(0, 8).map((pt) => ({ label: pt.label.slice(0, 8), value: pt.value }))} />
+                    <MiniBarChart data={c.points.slice(0, 8).map((pt) => ({ label: pt.label.length > 9 ? `${pt.label.slice(0, 8)}…` : pt.label, value: pt.value }))} />
                     {c.points.slice(0, 8).map((pt) => (
                       <View key={pt.label} style={styles.line}><Text style={styles.muted}>{pt.label}</Text><Text style={styles.val}>{c.unit ?? ''}{pt.value}</Text></View>
                     ))}
