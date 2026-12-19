@@ -40,7 +40,7 @@ Method: read-only SQL against live project `evinazsokefuaxxgrmob` + shadow datab
 
 ## 5. New finding F4 (not changed)
 `MAINTAIN` (Postgres 17: VACUUM/ANALYZE/REINDEX/CLUSTER/LOCK TABLE) is held by anon on 54 and authenticated on 65 public relations (50+4 and 61+4). PostgREST does not expose these commands, so it is not reachable through the API; a revoke is recommended as a further hardening step and needs a separate approval.
-Observation: view `new_recipe_coverage` returns 56 rows to every authenticated role (unchanged, pre-existing); review whether a customer should see recipe-coverage counts.
+Observation (resolved, no action): view `new_recipe_coverage` returns 56 rows to every authenticated role, but it is `security_invoker` over `customer_products` (public catalog) LEFT JOIN `new_product_manufacturer_map` and `new_recipes`; RLS hides the mapping/recipe rows from customers and suppliers (they see 0 mapping rows), so they only see product id/name with NULL manufacturer and status. No recipe or manufacturer information leaks.
 
 ### F4 test status (2026-12-19)
 - Step 1 (SQL review): DONE. Live is PostgreSQL 17.12, so `REVOKE MAINTAIN` is valid; migration role `postgres` owns all 90 public relations and granted every MAINTAIN privilege, so the revoke removes all 119; 0 partitioned tables or materialized views; identifiers are quoted with `%I`; scope is limited to MAINTAIN, anon/authenticated, schema public.
