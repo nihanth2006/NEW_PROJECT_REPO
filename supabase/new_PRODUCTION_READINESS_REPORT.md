@@ -1,0 +1,57 @@
+# PicklePro — Production Readiness Report (Stages 1–5)
+
+Backend is Supabase only (Auth, Postgres + RLS, Storage, Realtime, Edge Functions). Razorpay is in TEST mode. Nothing in this report's "proposed" items has been applied to the live project.
+
+## 1. Status by stage (labels per project convention)
+
+| Stage | Scope | Label |
+|---|---|---|
+| 1a | Customer-order delivery workflow (transition matrix, history, notifications, Realtime, RLS) | COMPLETED AND VERIFIED (already live; audited; new immutability trigger proposed) |
+| 1b | Preservation / maturation records, observations, completion, QC release gate | IMPLEMENTED BUT NOT DEPLOYED (`new_stage1_01_preservation_and_delivery_integrity.sql`; shadow 55/0) |
+| 1c | Legacy B2B shipment tables (`new_delivery_shipments`, `new-deliveries`, `new-preservation`) | NOT IMPLEMENTED (legacy design; real flow uses `new_purchase_orders` + `new_po_update_status`; rewiring left out) |
+| 2 | Role analytics RPCs (manufacturer, supplier, customer, super admin) | IMPLEMENTED BUT NOT DEPLOYED (`new_stage2_01_analytics.sql`; shadow 29/0) |
+| 2 | Reports/CSV export: daily/weekly/monthly presets, Excel-safe CSV | PARTIALLY COMPLETED (manufacturer Reports screen wired; supplier/customer/admin screens not yet mounted — `services/newAnalyticsService.ts` is ready for them) |
+| 2 | Excel (.xlsx) export | NOT IMPLEMENTED (CSV with UTF-8 BOM opens in Excel) |
+| 3 | Mapping, recipes, ingredient master, lots/ledger/FIFO, cost, forecast/MRP | COMPLETED AND VERIFIED earlier (live suites 357/0); 30%/40% margin helper added (`newMarginScenarios`, tested) |
+| 3 | Real recipe quantities, shelf life, maturation, prices, raw stock | BLOCKED BY BUSINESS DATA (workflows exist; awaiting verified input) |
+| 4 | Regression, security, concurrency | See §3 |
+| 5 | Audit + docs | This document + `new_EDGE_FUNCTION_READINESS.md`, `new_DEPLOYMENT_PACKAGE.md` |
+
+## 2. Files
+
+Created: `supabase/new_stage1_01_preservation_and_delivery_integrity.sql`, `supabase/new_stage2_01_analytics.sql`, `supabase/tests/new_stage1_tests.sql`, `supabase/tests/new_stage2_tests.sql`, `services/newPreservationRecordService.ts`, `components/manufacturer/newBatchMaturationPanel.tsx`, `services/newAnalyticsService.ts`, `services/newReportExport.ts` (+test), `services/newMarginScenarios.ts` (+test), this report.
+Modified: `app/manufacturer/newPreservationManagement.tsx`, `app/manufacturer/newManufacturerReports.tsx`, `supabase/tests/new_mfg_03_production_tests.sql`, `new_mfg_04_insights_tests.sql` (maturation helper so the new release gate does not break them).
+Edge Functions: none created or changed in these stages. 12 live, all JWT-verified except `new-razorpay-webhook` (authenticity = HMAC signature).
+
+## 3. Test results
+
+Shadow DB (Postgres 16, all migrations incl. proposed ones): stage1 55/0, stage2 29/0, mfg_03 55/0, mfg_04 44/0, mfg_02 39/0, mapping 46/0, recipe workflow 38/0, recipe master 0 failures. Concurrency (two sessions, two 70 kg requests on a 100 kg listing): exactly one confirmed, reserved 70, available 30; fixtures removed.
+Shadow differences that are not regressions: `new_mfg_01` 1 failure (shadow profile business name is "Test FPO Ltd" vs live "Test FPO"); `new_phase1_rls_tests` rows differ because the shadow stubs auth triggers (these suites passed live 357/0).
+Live (earlier, rolled back / cleaned): SQL suites 357/0; HTTP 49/49; end-to-end 36/36; payment guard 12/0.
+Frontend: `tsc --noEmit` clean. `bun test services/`: 262 pass / 48 fail — the 48 are obsolete legacy-architecture tests (identical count to baseline), not regressions; they should be retired or rewritten.
+Payment source review: server-computed amount, Razorpay amount cross-check, checkout HMAC + captured-status + exact-amount check before PAID, webhook HMAC with event-id idempotency, refunds server-only; clients have no EXECUTE on mark-paid/refund RPCs.
+NOT re-run live this session: stage 1/2 suites (migrations not applied live), `new_phase1_rls_tests`, `new_customer_rls_tests`.
+
+## 4. Security / advisors (live, read-only)
+- RLS-enabled, no-policy (4): `new_payment_events`, `new_promo_codes`, `new_razorpay_webhook_events`, `new_taste_feedback_investigations` — intentional deny-all (service role only).
+- 3 functions with mutable search_path (`new_ist_today`, `new_slot_label`, +1) — low risk; fix with `set search_path = ''` in a later migration (not applied).
+- 2 anon-executable and 89 authenticated-executable SECURITY DEFINER functions: each derives the caller from `auth.uid()` and checks role internally; client EXECUTE on payment-mutating RPCs verified absent.
+- Leaked-password protection: dashboard-only setting, currently OFF — BLOCKED BY EXTERNAL CONFIGURATION (enable in Auth → Passwords).
+- No service-role or Razorpay secret in frontend code (checked by `newEdgeFunctionAudit.test.ts`, 7/7).
+- Backups/PITR: cannot be verified with available tools; confirm in dashboard.
+
+## 5. Known limitations
+Legacy services (`newDeliveryTrackingService`, `newFifoBatchAllocationService`) and fallbacks for `new-bi-analytics`, `new-manufacturer-analytics`, `new-business-chat` point at absent tables/functions. No Excel export. Supplier/customer/admin analytics screens not mounted. `new_get_manufacturer_analytics_snapshot` RPC missing.
+
+## 6. Business data still required (never fabricated)
+Verified recipe quantities per product; shelf-life and maturation days; preservation requirements; supplier prices and raw-material stock/lots; packaging/labour costs; manufacturer–product assignments.
+
+## 7. Live deployment plan (requires explicit approval; nothing applied)
+1. Apply `new_stage1_01_preservation_and_delivery_integrity.sql` (additive; backfills one preservation row per open batch — live has 0 batches).
+2. Apply `new_stage2_01_analytics.sql` (functions only, no data change).
+3. Run `supabase/tests/new_stage1_tests.sql` and `new_stage2_tests.sql` live inside rolled-back transactions; confirm baseline hashes (81 tables → 85 after step 1; notifications 119 unchanged).
+4. Ship the frontend build. Rollback blocks are included as comments at the end of both migrations.
+5. Enable leaked-password protection; confirm PITR backups.
+
+## 8. Production-readiness assessment
+Backend core (auth, customer orders, payments in test mode, procurement, production, QC) is verified live. NOT yet production-ready for go-live until: Stage 1/2 migrations are applied and live-tested, real business data is entered and verified, leaked-password protection and backups are confirmed, Razorpay live keys/webhook are deliberately configured, and the three unmounted analytics screens plus obsolete tests are resolved.
