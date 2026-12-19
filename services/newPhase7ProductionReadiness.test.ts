@@ -8,7 +8,6 @@ import {
   buildNotebookWorkbookBuffer,
 } from './notebookExcelService';
 import { ALL_56_PICKLES } from '../data/mock/pickleList';
-import { newRecipeService } from './newRecipeService';
 
 const ROOT = process.cwd();
 
@@ -114,7 +113,6 @@ test('Phase 7 Documentation: newProductionReleaseGuide.md exists, covers all 14 
 
 test('Phase 7 Data Preservation: 56 pickle varieties, 56 master recipes, and zero Express server/webhooks remain intact', () => {
   assert.equal(ALL_56_PICKLES.length, 56);
-  assert.equal(newRecipeService.getAllRecipes().length, 56);
   assert.equal(fs.existsSync(path.join(ROOT, 'server.ts')), false);
   assert.equal(fs.existsSync(path.join(ROOT, 'supabase/functions/razorpay-webhook')), false);
 });

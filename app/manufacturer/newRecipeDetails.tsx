@@ -66,15 +66,15 @@ export default function NewRecipeDetailsScreen() {
             </View>
             <View style={styles.metaItem}>
               <Text style={styles.metaLabel}>Expected Yield</Text>
-              <Text style={styles.metaVal}>{currentVer.expectedYieldKg} kg</Text>
+              <Text style={styles.metaVal}>{currentVer.expectedYieldKg ?? '—'}{currentVer.expectedYieldKg != null ? ' kg' : ''}</Text>
             </View>
             <View style={styles.metaItem}>
               <Text style={styles.metaLabel}>Batch Size</Text>
-              <Text style={styles.metaVal}>{currentVer.batchSizeKg} kg</Text>
+              <Text style={styles.metaVal}>{currentVer.batchSizeKg ?? '—'}{currentVer.batchSizeKg != null ? ' kg' : ''}</Text>
             </View>
             <View style={styles.metaItem}>
               <Text style={styles.metaLabel}>Prep Duration</Text>
-              <Text style={styles.metaVal}>{currentVer.preparationDurationHours} hrs</Text>
+              <Text style={styles.metaVal}>{currentVer.preparationDurationHours ?? '—'}{currentVer.preparationDurationHours != null ? ' hrs' : ''}</Text>
             </View>
           </View>
 
@@ -140,7 +140,7 @@ export default function NewRecipeDetailsScreen() {
           </View>
           <View style={styles.presRow}>
             <Text style={styles.presLabel}>Maturation Duration:</Text>
-            <Text style={styles.presVal}>{currentVer.preservationRequirements.durationDays} days</Text>
+            <Text style={styles.presVal}>{currentVer.preservationRequirements.durationDays ?? '—'}{currentVer.preservationRequirements.durationDays != null ? ' days' : ''}</Text>
           </View>
           <View style={styles.presRow}>
             <Text style={styles.presLabel}>Storage Conditions:</Text>
@@ -148,7 +148,7 @@ export default function NewRecipeDetailsScreen() {
           </View>
           <View style={styles.presRow}>
             <Text style={styles.presLabel}>Certified Shelf-Life:</Text>
-            <Text style={styles.presVal}>{currentVer.preservationRequirements.shelfLifeMonths} months</Text>
+            <Text style={styles.presVal}>{currentVer.preservationRequirements.shelfLifeMonths ?? '—'}{currentVer.preservationRequirements.shelfLifeMonths != null ? ' months' : ''}</Text>
           </View>
         </View>
       </ScrollView>

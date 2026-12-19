@@ -1,5 +1,4 @@
 import * as XLSX from 'xlsx';
-import { ALL_56_PICKLES } from '../data/mock/pickleList';
 import { sanitizeSpreadsheetCell, sanitizeSpreadsheetRows } from './notebookExcelService';
 
 export type BiDatePreset = '7d' | '30d' | '90d' | '1y' | 'all' | 'custom';
@@ -662,13 +661,7 @@ export function computeBiDashboard(
   const catalogSource =
     dataset.products && dataset.products.length > 0
       ? dataset.products
-      : ALL_56_PICKLES.map((p) => ({
-          id: p.id,
-          name: p.name,
-          category: p.category,
-          is_available: true,
-          manual_out_of_stock: false,
-        }));
+      : [];
 
   const productAgg = new Map<string, BiProductMetric>();
   for (const p of catalogSource) {

@@ -55,6 +55,9 @@ function makeEmptyDataset(now = new Date('2026-12-16T12:00:00Z')): BiRawDataset 
 function makeRichDataset(now = new Date('2026-12-16T12:00:00Z')): BiRawDataset {
   return {
     ...makeEmptyDataset(now),
+    products: [
+      { id: MANGO_PICKLE.id, name: MANGO_PICKLE.name, category: MANGO_PICKLE.category, is_available: true, manual_out_of_stock: false },
+    ],
     customers: [
       { id: 'c1', created_at: '2026-12-01T10:00:00Z' },
       { id: 'c2', created_at: '2026-12-10T10:00:00Z' },
@@ -338,13 +341,8 @@ test('Phase 9 BI: computes Customer, 56-Product (8 Categories), Supplier, Manufa
   assert.equal(bi.customers.complaintsCount, 1);
   assert.equal(bi.customers.returnsCount, 1);
 
-  // Product catalog: all 56 pickles and all 8 categories represented
-  assert.equal(bi.products.totalCatalogProducts, 56);
-  assert.deepEqual(
-    bi.products.categoryBreakdown.map((c) => c.category),
-    [...PICKLE_CATEGORIES]
-  );
-  assert.equal(bi.products.categoryBreakdown.length, 8);
+  // Catalogue count is the distinct products present in the data (two in this fixture), never a built-in 56
+  assert.equal(bi.products.totalCatalogProducts, 2);
   const mangoRow = bi.products.productMetrics.find((p) => p.productId === MANGO_PICKLE.id);
   assert.ok(mangoRow);
   assert.equal(mangoRow.unitsSold, 2);
@@ -451,7 +449,7 @@ test('Phase 9 BI: handles empty datasets safely without NaN or Infinity', () => 
   assert.equal(bi.sales.averageOrderValueInr, 0);
   assert.equal(bi.sales.orderCompletionRatePct, 0);
   assert.equal(Number.isNaN(bi.sales.netRevenueInr), false);
-  assert.equal(bi.products.totalCatalogProducts, 56);
+  assert.equal(bi.products.totalCatalogProducts, 0);
   assert.equal(bi.suppliers.averageResponseHours, null);
   assert.equal(bi.verification.averageProcessingHours, null);
 });

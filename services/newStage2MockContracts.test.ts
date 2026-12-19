@@ -121,3 +121,20 @@ describe('prefill from forecast no longer writes a store draft from mock data', 
     assert.equal(read(STORE).includes('prefillBatchDraftFromForecast'), false);
   });
 });
+
+describe('no built-in 56-pickle catalogue or invented recipe values in active code', () => {
+  it('BI engine does not fall back to the mock pickle list', () => {
+    assert.equal(read('services/newBiAnalyticsEngine.ts').includes('ALL_56_PICKLES'), false);
+  });
+  it('recipe types no longer ship an in-memory mock recipe generator', () => {
+    const src = read('services/newRecipeService.ts');
+    assert.equal(src.includes('ALL_56_PICKLES'), false);
+    assert.equal(src.includes('class NewRecipeService'), false);
+    assert.equal(src.includes('newRecipeService'), false);
+  });
+  it('recipe adapters record missing shelf life and maturation as null, not 0', () => {
+    const src = read('services/newManufacturerForecastAdapters.ts');
+    assert.equal(src.includes('shelfLifeMonths: 0'), false);
+    assert.equal(src.includes('defaultCuringDays: num(r.maturation_days)'), false);
+  });
+});

@@ -138,10 +138,11 @@ export function adaptRecipes(
         version: r.revision != null ? `v${r.revision}` : '',
         approvalStatus: 'Approved',
         baseYieldKg: 1,
-        curingRequired: num(r.maturation_days) > 0,
-        curingMethod: num(r.maturation_days) > 0 ? 'Maturation' : 'Not Applicable',
-        defaultCuringDays: num(r.maturation_days),
-        shelfLifeMonths: 0,
+        // null = not recorded. Missing values are never replaced with 0 or false.
+        curingRequired: r.maturation_days == null ? null : Number(r.maturation_days) > 0,
+        curingMethod: r.maturation_days == null ? null : Number(r.maturation_days) > 0 ? 'Maturation' : 'Not Applicable',
+        defaultCuringDays: r.maturation_days == null ? null : Number(r.maturation_days),
+        shelfLifeMonths: r.shelf_life_days == null ? null : Math.round(Number(r.shelf_life_days) / 30),
         shelfLifeLabel: r.shelf_life_days != null ? `${r.shelf_life_days} days` : '',
         qualityChecks: [],
         defaultPackaging: {
