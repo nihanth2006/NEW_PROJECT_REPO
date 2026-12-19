@@ -185,9 +185,18 @@ begin
   r := new_manufacturer_dashboard();
   perform pg_temp.t_ok('dashboard aggregates live data (batches, sellable jars, documents, pending sales)', (r -> 'batches' ->> 'QC_APPROVED')::int = 1 and (r ->> 'sellableJars')::int = 27 and (r ->> 'documentAlerts')::int = 1
      and (r ->> 'salesPendingVerification')::int >= 1, r::text);
+  r := new_manufacturer_report(current_date - 30, current_date + 1);
+  perform pg_temp.t_ok('report aggregates real production, QC, outlet and stock figures',
+    (r -> 'production' ->> 'batches')::int = 1 and (r -> 'production' ->> 'producedKg')::numeric = 48 and (r -> 'production' ->> 'wastageKg')::numeric = 2
+    and (r -> 'quality' ->> 'approved')::int = 1 and (r -> 'outlets' ->> 'orders')::int = 1 and (r -> 'outlets' ->> 'jars')::int = 10
+    and (r -> 'stock' ->> 'sellableJars')::int = 27 and (r -> 'cost' -> 0 ->> 'cogsTotal')::numeric = 4550, r::text);
+  begin perform new_manufacturer_report(current_date, current_date - 1); perform pg_temp.t_ok('report rejects a reversed date range', false, 'ok');
+  exception when others then perform pg_temp.t_ok('report rejects a reversed date range', true, sqlerrm); end;
   perform pg_temp.t_as('5');
   begin perform new_manufacturer_dashboard(); perform pg_temp.t_ok('dashboard is manufacturer-only', false, 'ok');
   exception when others then perform pg_temp.t_ok('dashboard is manufacturer-only', true, sqlerrm); end;
+  begin perform new_manufacturer_report(current_date - 1, current_date); perform pg_temp.t_ok('report is manufacturer-only', false, 'ok');
+  exception when others then perform pg_temp.t_ok('report is manufacturer-only', true, sqlerrm); end;
 end $$;
 reset role;
 

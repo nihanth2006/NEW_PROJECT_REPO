@@ -40,3 +40,22 @@ Live project: `evinazsokefuaxxgrmob` (the only reachable one). Branch `claude/pr
 7. `.env.example`, CI and deploy config still point at the unreachable old project (user said "leave it for now").
 8. No end-to-end committed-data lifecycle run via HTTP; the lifecycle is covered by four live rolled-back DB suites (01–04) that exercise each hand-off.
 9. Security advisors: 13 trigger functions had EXECUTE revoked (migration 05; suite 01 re-run 52/52). Remaining WARNs are pre-existing customer-module SECURITY DEFINER RPCs (intentionally authenticated-callable) and leaked-password protection (dashboard setting).
+
+## Final test pass (2026-12-19)
+| Check | Result |
+|---|---|
+| TypeScript `tsc --noEmit` | PASS (clean) |
+| Unit tests (`services/*.test.ts`, `lib/*.test.ts`) | 198 run, 157 pass, **41 fail**. The same 41 fail as before any manufacturer work started (baseline unchanged after every edit); not fixed in this task |
+| Shadow DB suites 01 / 02 / 03 / 04 | 52 / 39 / 55 / **44** pass, 0 fail (suite 04 gained report tests) |
+| Live DB suite 04 (rolled back) | **44/44 pass**, including the previously relaxed feedback assertion, MRP, and the new report tests with real data |
+| Live DB suites 01–03 | last run 52/52, 39/39, 55/55 (before migrations 06–07; those only touch `new_mrp_plan` and add `new_manufacturer_report`, covered by suite 04) |
+| Edge Functions (live HTTP) | `new-notebook-tools`: anon 401; OCR returns honest 503 `OCR_NOT_CONFIGURED`. `new-b2b-payments`: anon 401; Razorpay still unconfigured |
+| Security advisors | No new findings. Remaining WARNs: authenticated-callable SECURITY DEFINER RPCs (each checks the caller inside), anon-callable `new_catalog_price` and `new_get_delivery_slots` (customer module, intentional), 3 customer-module functions with a mutable search_path, leaked-password protection off (Auth dashboard setting). INFO: 4 RLS-enabled tables with no policy (server-only) |
+| Live HTTP role checks (manufacturer, supplier, customer, attacker, anon) | PASS for outlets, MRP, reports, deliveries, recipes, availability, taste intelligence |
+| On-device / browser UI run | **NOT DONE.** Every "Frontend" cell above is therefore at best PARTIALLY WORKING; no screen is marked WORKING |
+
+### What this means
+- **Backend (database rules):** the strongest evidence. Procurement, receiving, raw ledger, recipes, production, QC, FIFO, finished stock, notebook/sales verification, forecast readiness, MRP, cost, outlets, reports and governance all pass live suites. Rules proven by tests: no negative stock, no duplicate consumption, only accepted quantity enters stock, QC-approved stock only is sellable, FIFO never overrides expiry/recall, no self-approval, no invented prices/expiry.
+- **Integration:** typecheck and live HTTP reads/permission checks only. Writes with real data (a successful live recipe save, dispatch, receiving, outlet allocation through the app) are NOT TESTED through the app.
+- **Cannot work until credentials exist:** Razorpay payments (B2B and customer), notebook OCR.
+- **Still on legacy services (not rewired):** shop-request / invoice / outlet-dispatch / outlet-analytics screens, BI dashboard, parts of the Home dashboard (raw-stock KPIs).
