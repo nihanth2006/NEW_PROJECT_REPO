@@ -1,0 +1,339 @@
+product_id,product_name,recipe_id,version,ingredient,category,mandatory,on_live_label,finished_g_per_1kg,prep_loss,process_loss,gross_g_per_1kg,live_quantity_per_kg (kg),gross_kg_for_5kg,gross_kg_for_10kg,gross_kg_for_25kg,gross_kg_for_50kg,gross_kg_for_100kg
+prod-avakaya,Andhra Avakaya,RCP-AVAKAYA,1,Raw Mango,MAIN,Mandatory,yes,620,25%,0%,826.7,0.8267,4.133,8.267,20.668,41.335,82.67
+prod-avakaya,Andhra Avakaya,RCP-AVAKAYA,1,Sesame Oil,OIL,Mandatory,yes,180,0%,0%,180,0.18,0.9,1.8,4.5,9,18
+prod-avakaya,Andhra Avakaya,RCP-AVAKAYA,1,Guntur Red Chilli Powder,SPICE,Mandatory,yes,90,0%,0%,90,0.09,0.45,0.9,2.25,4.5,9
+prod-avakaya,Andhra Avakaya,RCP-AVAKAYA,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,55,0%,0%,55,0.055,0.275,0.55,1.375,2.75,5.5
+prod-avakaya,Andhra Avakaya,RCP-AVAKAYA,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,55,0%,0%,55,0.055,0.275,0.55,1.375,2.75,5.5
+prod-magaya,Magaya Pickle,RCP-MAGAYA,1,Raw Mango,MAIN,Mandatory,yes,650,35%,0%,1000,1,5,10,25,50,100
+prod-magaya,Magaya Pickle,RCP-MAGAYA,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,120,0%,0%,120,0.12,0.6,1.2,3,6,12
+prod-magaya,Magaya Pickle,RCP-MAGAYA,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-magaya,Magaya Pickle,RCP-MAGAYA,1,Fenugreek Seeds,SPICE,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-magaya,Magaya Pickle,RCP-MAGAYA,1,Groundnut Oil,OIL,Mandatory,yes,110,0%,0%,110,0.11,0.55,1.1,2.75,5.5,11
+prod-sweet-mango,Sweet Mango Pickle,RCP-SWEET-MANGO,1,Raw Mango,MAIN,Mandatory,yes,550,25%,5%,771.9,0.7719,3.86,7.719,19.297,38.595,77.19
+prod-sweet-mango,Sweet Mango Pickle,RCP-SWEET-MANGO,1,Jaggery,SWEET,Mandatory,yes,350,0%,0%,350,0.35,1.75,3.5,8.75,17.5,35
+prod-sweet-mango,Sweet Mango Pickle,RCP-SWEET-MANGO,1,Rock Salt,SALT,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-sweet-mango,Sweet Mango Pickle,RCP-SWEET-MANGO,1,Cardamom,SPICE,Mandatory,yes,18,0%,0%,18,0.018,0.09,0.18,0.45,0.9,1.8
+prod-sweet-mango,Sweet Mango Pickle,RCP-SWEET-MANGO,1,Clove,SPICE,Mandatory,yes,12,0%,0%,12,0.012,0.06,0.12,0.3,0.6,1.2
+prod-mango-thokku,Mango Thokku,RCP-MANGO-THOKKU,1,Raw Mango,MAIN,Mandatory,yes,680,40%,30%,1619,1.619,8.095,16.19,40.475,80.95,161.9
+prod-mango-thokku,Mango Thokku,RCP-MANGO-THOKKU,1,Sesame Oil,OIL,Mandatory,yes,140,0%,3%,144.3,0.1443,0.722,1.443,3.608,7.215,14.43
+prod-mango-thokku,Mango Thokku,RCP-MANGO-THOKKU,1,Red Chilli Powder,SPICE,Mandatory,yes,90,0%,0%,90,0.09,0.45,0.9,2.25,4.5,9
+prod-mango-thokku,Mango Thokku,RCP-MANGO-THOKKU,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-mango-thokku,Mango Thokku,RCP-MANGO-THOKKU,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-cut-mango,Cut Mango Pickle,RCP-CUT-MANGO,1,Raw Mango,MAIN,Mandatory,yes,600,25%,0%,800,0.8,4,8,20,40,80
+prod-cut-mango,Cut Mango Pickle,RCP-CUT-MANGO,1,Groundnut Oil,OIL,Mandatory,yes,170,0%,0%,170,0.17,0.85,1.7,4.25,8.5,17
+prod-cut-mango,Cut Mango Pickle,RCP-CUT-MANGO,1,Red Chilli Powder,SPICE,Mandatory,yes,110,0%,0%,110,0.11,0.55,1.1,2.75,5.5,11
+prod-cut-mango,Cut Mango Pickle,RCP-CUT-MANGO,1,Mustard Seeds,SPICE,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-cut-mango,Cut Mango Pickle,RCP-CUT-MANGO,1,Fenugreek Seeds,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-cut-mango,Cut Mango Pickle,RCP-CUT-MANGO,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-garlic-mango,Garlic Mango Pickle,RCP-GARLIC-MANGO,1,Raw Mango,MAIN,Mandatory,yes,580,25%,0%,773.3,0.7733,3.866,7.733,19.332,38.665,77.33
+prod-garlic-mango,Garlic Mango Pickle,RCP-GARLIC-MANGO,1,Garlic Cloves,AROMATIC,Mandatory,yes,150,15%,0%,176.5,0.1765,0.882,1.765,4.412,8.825,17.65
+prod-garlic-mango,Garlic Mango Pickle,RCP-GARLIC-MANGO,1,Sesame Oil,OIL,Mandatory,yes,150,0%,0%,150,0.15,0.75,1.5,3.75,7.5,15
+prod-garlic-mango,Garlic Mango Pickle,RCP-GARLIC-MANGO,1,Red Chilli Powder,SPICE,Mandatory,yes,55,0%,0%,55,0.055,0.275,0.55,1.375,2.75,5.5
+prod-garlic-mango,Garlic Mango Pickle,RCP-GARLIC-MANGO,1,Mustard Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-garlic-mango,Garlic Mango Pickle,RCP-GARLIC-MANGO,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,35,0%,0%,35,0.035,0.175,0.35,0.875,1.75,3.5
+prod-ripe-mango,Ripe Mango Pickle,RCP-RIPE-MANGO,1,Ripe Mango,MAIN,Mandatory,yes,600,40%,5%,1052.6,1.0526,5.263,10.526,26.315,52.63,105.26
+prod-ripe-mango,Ripe Mango Pickle,RCP-RIPE-MANGO,1,Jaggery,SWEET,Mandatory,yes,150,0%,0%,150,0.15,0.75,1.5,3.75,7.5,15
+prod-ripe-mango,Ripe Mango Pickle,RCP-RIPE-MANGO,1,Red Chilli Powder,SPICE,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-ripe-mango,Ripe Mango Pickle,RCP-RIPE-MANGO,1,Sesame Oil,OIL,Mandatory,yes,120,0%,3%,123.7,0.1237,0.619,1.237,3.092,6.185,12.37
+prod-ripe-mango,Ripe Mango Pickle,RCP-RIPE-MANGO,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-mango-ginger,Mango Ginger Pickle,RCP-MANGO-GINGER,1,Raw Mango,MAIN,Mandatory,yes,450,25%,0%,600,0.6,3,6,15,30,60
+prod-mango-ginger,Mango Ginger Pickle,RCP-MANGO-GINGER,1,Mango Ginger,MAIN,Mandatory,yes,300,12%,0%,340.9,0.3409,1.704,3.409,8.523,17.045,34.09
+prod-mango-ginger,Mango Ginger Pickle,RCP-MANGO-GINGER,1,Groundnut Oil,OIL,Mandatory,yes,130,0%,0%,130,0.13,0.65,1.3,3.25,6.5,13
+prod-mango-ginger,Mango Ginger Pickle,RCP-MANGO-GINGER,1,Red Chilli Powder,SPICE,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-mango-ginger,Mango Ginger Pickle,RCP-MANGO-GINGER,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-lemon,Classic Lemon Pickle,RCP-LEMON,1,Lemon,MAIN,Mandatory,yes,680,6%,0%,723.4,0.7234,3.617,7.234,18.085,36.17,72.34
+prod-lemon,Classic Lemon Pickle,RCP-LEMON,1,Rock Salt,SALT,Mandatory,yes,110,0%,0%,110,0.11,0.55,1.1,2.75,5.5,11
+prod-lemon,Classic Lemon Pickle,RCP-LEMON,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-lemon,Classic Lemon Pickle,RCP-LEMON,1,Red Chilli Powder,SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-lemon,Classic Lemon Pickle,RCP-LEMON,1,Fenugreek Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-lemon,Classic Lemon Pickle,RCP-LEMON,1,Groundnut Oil,OIL,Mandatory,yes,110,0%,0%,110,0.11,0.55,1.1,2.75,5.5,11
+prod-spicy-lemon,Spicy Lemon Pickle,RCP-SPICY-LEMON,1,Lemon,MAIN,Mandatory,yes,650,6%,0%,691.5,0.6915,3.458,6.915,17.288,34.575,69.15
+prod-spicy-lemon,Spicy Lemon Pickle,RCP-SPICY-LEMON,1,Guntur Red Chilli Powder,SPICE,Mandatory,yes,180,0%,0%,180,0.18,0.9,1.8,4.5,9,18
+prod-spicy-lemon,Spicy Lemon Pickle,RCP-SPICY-LEMON,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-spicy-lemon,Spicy Lemon Pickle,RCP-SPICY-LEMON,1,Mustard Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-spicy-lemon,Spicy Lemon Pickle,RCP-SPICY-LEMON,1,Fenugreek Seeds,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-spicy-lemon,Spicy Lemon Pickle,RCP-SPICY-LEMON,1,Groundnut Oil,OIL,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-sweet-lemon,Sweet Lemon Pickle,RCP-SWEET-LEMON,1,Lemon,MAIN,Mandatory,yes,600,6%,5%,671.9,0.6719,3.36,6.719,16.797,33.595,67.19
+prod-sweet-lemon,Sweet Lemon Pickle,RCP-SWEET-LEMON,1,Jaggery,SWEET,Mandatory,yes,320,0%,0%,320,0.32,1.6,3.2,8,16,32
+prod-sweet-lemon,Sweet Lemon Pickle,RCP-SWEET-LEMON,1,Black Salt (Kala Namak),SALT,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-sweet-lemon,Sweet Lemon Pickle,RCP-SWEET-LEMON,1,Cumin Seeds,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-sweet-lemon,Sweet Lemon Pickle,RCP-SWEET-LEMON,1,Ginger Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-lime,Lime Pickle,RCP-LIME,1,Lime,MAIN,Mandatory,yes,700,6%,0%,744.7,0.7447,3.724,7.447,18.617,37.235,74.47
+prod-lime,Lime Pickle,RCP-LIME,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,190,0%,0%,190,0.19,0.95,1.9,4.75,9.5,19
+prod-lime,Lime Pickle,RCP-LIME,1,Turmeric Powder,SPICE,Mandatory,yes,15,0%,0%,15,0.015,0.075,0.15,0.375,0.75,1.5
+prod-lime,Lime Pickle,RCP-LIME,1,Red Chilli Powder,SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-lime,Lime Pickle,RCP-LIME,1,Fenugreek Seeds,SPICE,Mandatory,yes,35,0%,0%,35,0.035,0.175,0.35,0.875,1.75,3.5
+prod-orange-peel,Orange Peel Pickle,RCP-ORANGE-PEEL,1,Orange Peel,MAIN,Mandatory,yes,550,8%,5%,629.3,0.6293,3.147,6.293,15.732,31.465,62.93
+prod-orange-peel,Orange Peel Pickle,RCP-ORANGE-PEEL,1,Tamarind Pulp (seedless),SOUR,Mandatory,yes,150,5%,5%,166.2,0.1662,0.831,1.662,4.155,8.31,16.62
+prod-orange-peel,Orange Peel Pickle,RCP-ORANGE-PEEL,1,Jaggery,SWEET,Mandatory,yes,120,0%,0%,120,0.12,0.6,1.2,3,6,12
+prod-orange-peel,Orange Peel Pickle,RCP-ORANGE-PEEL,1,Red Chilli Powder,SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-orange-peel,Orange Peel Pickle,RCP-ORANGE-PEEL,1,Sesame Oil,OIL,Mandatory,yes,70,0%,3%,72.2,0.0722,0.361,0.722,1.805,3.61,7.22
+prod-orange-peel,Orange Peel Pickle,RCP-ORANGE-PEEL,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-citron,Citron Pickle,RCP-CITRON,1,Citron,MAIN,Mandatory,yes,680,12%,0%,772.7,0.7727,3.864,7.727,19.317,38.635,77.27
+prod-citron,Citron Pickle,RCP-CITRON,1,Rock Salt,SALT,Mandatory,yes,130,0%,0%,130,0.13,0.65,1.3,3.25,6.5,13
+prod-citron,Citron Pickle,RCP-CITRON,1,Red Chilli Powder,SPICE,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-citron,Citron Pickle,RCP-CITRON,1,Mustard Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-citron,Citron Pickle,RCP-CITRON,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-citron,Citron Pickle,RCP-CITRON,1,Mustard Oil,OIL,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-chilli,Green Chilli Pickle,RCP-CHILLI,1,Green Chilli,MAIN,Mandatory,yes,600,8%,0%,652.2,0.6522,3.261,6.522,16.305,32.61,65.22
+prod-chilli,Green Chilli Pickle,RCP-CHILLI,1,Lemon Juice,SOUR,Mandatory,yes,200,0%,0%,200,0.2,1,2,5,10,20
+prod-chilli,Green Chilli Pickle,RCP-CHILLI,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-chilli,Green Chilli Pickle,RCP-CHILLI,1,Turmeric Powder,SPICE,Mandatory,yes,15,0%,0%,15,0.015,0.075,0.15,0.375,0.75,1.5
+prod-chilli,Green Chilli Pickle,RCP-CHILLI,1,Fenugreek Seeds,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-chilli,Green Chilli Pickle,RCP-CHILLI,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-red-chilli,Red Chilli Pickle,RCP-RED-CHILLI,1,Red Chilli (Fresh),MAIN,Mandatory,yes,550,8%,5%,629.4,0.6294,3.147,6.294,15.735,31.47,62.94
+prod-red-chilli,Red Chilli Pickle,RCP-RED-CHILLI,1,Tamarind Pulp (seedless),SOUR,Mandatory,yes,180,5%,5%,199.4,0.1994,0.997,1.994,4.985,9.97,19.94
+prod-red-chilli,Red Chilli Pickle,RCP-RED-CHILLI,1,Mustard Seeds,SPICE,Mandatory,yes,35,0%,0%,35,0.035,0.175,0.35,0.875,1.75,3.5
+prod-red-chilli,Red Chilli Pickle,RCP-RED-CHILLI,1,Fenugreek Seeds,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-red-chilli,Red Chilli Pickle,RCP-RED-CHILLI,1,Sesame Oil,OIL,Mandatory,yes,130,0%,3%,134,0.134,0.67,1.34,3.35,6.7,13.4
+prod-red-chilli,Red Chilli Pickle,RCP-RED-CHILLI,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-pandu-mirchi,Pandu Mirchi Pickle,RCP-PANDU-MIRCHI,1,Ripe Red Chilli,MAIN,Mandatory,yes,600,8%,5%,686.5,0.6865,3.433,6.865,17.163,34.325,68.65
+prod-pandu-mirchi,Pandu Mirchi Pickle,RCP-PANDU-MIRCHI,1,Tamarind (seeded block),SOUR,Mandatory,yes,200,30%,5%,300.8,0.3008,1.504,3.008,7.52,15.04,30.08
+prod-pandu-mirchi,Pandu Mirchi Pickle,RCP-PANDU-MIRCHI,1,Garlic Cloves,AROMATIC,Mandatory,yes,50,15%,0%,58.8,0.0588,0.294,0.588,1.47,2.94,5.88
+prod-pandu-mirchi,Pandu Mirchi Pickle,RCP-PANDU-MIRCHI,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-pandu-mirchi,Pandu Mirchi Pickle,RCP-PANDU-MIRCHI,1,Groundnut Oil,OIL,Mandatory,yes,80,0%,3%,82.5,0.0825,0.412,0.825,2.063,4.125,8.25
+prod-pandu-mirchi,Pandu Mirchi Pickle,RCP-PANDU-MIRCHI,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-stuffed-chilli,Stuffed Chilli Pickle,RCP-STUFFED-CHILLI,1,Green Chilli,MAIN,Mandatory,yes,620,8%,0%,673.9,0.6739,3.369,6.739,16.848,33.695,67.39
+prod-stuffed-chilli,Stuffed Chilli Pickle,RCP-STUFFED-CHILLI,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,100,0%,0%,100,0.1,0.5,1,2.5,5,10
+prod-stuffed-chilli,Stuffed Chilli Pickle,RCP-STUFFED-CHILLI,1,Fennel Seeds,SPICE,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-stuffed-chilli,Stuffed Chilli Pickle,RCP-STUFFED-CHILLI,1,Nigella Seeds (Kalonji),SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-stuffed-chilli,Stuffed Chilli Pickle,RCP-STUFFED-CHILLI,1,Lemon Juice,SOUR,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-stuffed-chilli,Stuffed Chilli Pickle,RCP-STUFFED-CHILLI,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,NO,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-stuffed-chilli,Stuffed Chilli Pickle,RCP-STUFFED-CHILLI,1,Sesame Oil,OIL,Mandatory,yes,110,0%,0%,110,0.11,0.55,1.1,2.75,5.5,11
+prod-curd-chilli,Curd Chilli Pickle,RCP-CURD-CHILLI,1,Green Chilli,MAIN,Mandatory,yes,560,8%,15%,716.1,0.7161,3.58,7.161,17.902,35.805,71.61
+prod-curd-chilli,Curd Chilli Pickle,RCP-CURD-CHILLI,1,Buttermilk,LIQUID,Mandatory,yes,140,0%,30%,200,0.2,1,2,5,10,20
+prod-curd-chilli,Curd Chilli Pickle,RCP-CURD-CHILLI,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-curd-chilli,Curd Chilli Pickle,RCP-CURD-CHILLI,1,Rice Flour,STARCH,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-curd-chilli,Curd Chilli Pickle,RCP-CURD-CHILLI,1,Mustard Oil,OIL,Mandatory,yes,150,0%,0%,150,0.15,0.75,1.5,3.75,7.5,15
+prod-tomato,Andhra Tomato Pickle,RCP-TOMATO,1,Tomato,MAIN,Mandatory,yes,640,5%,40%,1122.8,1.1228,5.614,11.228,28.07,56.14,112.28
+prod-tomato,Andhra Tomato Pickle,RCP-TOMATO,1,Groundnut Oil,OIL,Mandatory,yes,140,0%,3%,144.3,0.1443,0.722,1.443,3.608,7.215,14.43
+prod-tomato,Andhra Tomato Pickle,RCP-TOMATO,1,Tamarind Pulp (seedless),SOUR,Mandatory,yes,80,5%,10%,93.6,0.0936,0.468,0.936,2.34,4.68,9.36
+prod-tomato,Andhra Tomato Pickle,RCP-TOMATO,1,Red Chilli Powder,SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-tomato,Andhra Tomato Pickle,RCP-TOMATO,1,Garlic Cloves,AROMATIC,Mandatory,yes,40,15%,10%,52.3,0.0523,0.262,0.523,1.308,2.615,5.23
+prod-tomato,Andhra Tomato Pickle,RCP-TOMATO,1,Mustard Seeds,SPICE,Mandatory,NO,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-tomato,Andhra Tomato Pickle,RCP-TOMATO,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-carrot,Carrot Pickle,RCP-CARROT,1,Carrot,MAIN,Mandatory,yes,700,12%,10%,883.8,0.8838,4.419,8.838,22.095,44.19,88.38
+prod-carrot,Carrot Pickle,RCP-CARROT,1,Mustard Oil,OIL,Mandatory,yes,120,0%,0%,120,0.12,0.6,1.2,3,6,12
+prod-carrot,Carrot Pickle,RCP-CARROT,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-carrot,Carrot Pickle,RCP-CARROT,1,Fennel Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-carrot,Carrot Pickle,RCP-CARROT,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-carrot,Carrot Pickle,RCP-CARROT,1,Turmeric Powder,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-garlic,Garlic Pickle,RCP-GARLIC,1,Garlic Cloves,AROMATIC,Mandatory,yes,750,15%,15%,1038.1,1.0381,5.191,10.381,25.952,51.905,103.81
+prod-garlic,Garlic Pickle,RCP-GARLIC,1,Sesame Oil,OIL,Mandatory,yes,100,0%,3%,103.1,0.1031,0.515,1.031,2.578,5.155,10.31
+prod-garlic,Garlic Pickle,RCP-GARLIC,1,Red Chilli Powder,SPICE,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-garlic,Garlic Pickle,RCP-GARLIC,1,Tamarind Pulp (seedless),SOUR,Mandatory,yes,40,5%,10%,46.8,0.0468,0.234,0.468,1.17,2.34,4.68
+prod-garlic,Garlic Pickle,RCP-GARLIC,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-garlic,Garlic Pickle,RCP-GARLIC,1,Fenugreek Seeds,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-ginger,Ginger Pickle,RCP-GINGER,1,Ginger,AROMATIC,Mandatory,yes,600,10%,15%,784.3,0.7843,3.921,7.843,19.608,39.215,78.43
+prod-ginger,Ginger Pickle,RCP-GINGER,1,Tamarind (seeded block),SOUR,Mandatory,yes,180,30%,10%,285.7,0.2857,1.429,2.857,7.143,14.285,28.57
+prod-ginger,Ginger Pickle,RCP-GINGER,1,Jaggery,SWEET,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-ginger,Ginger Pickle,RCP-GINGER,1,Red Chilli Powder,SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-ginger,Ginger Pickle,RCP-GINGER,1,Groundnut Oil,OIL,Mandatory,yes,70,0%,3%,72.2,0.0722,0.361,0.722,1.805,3.61,7.22
+prod-ginger,Ginger Pickle,RCP-GINGER,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-onion,Onion Pickle,RCP-ONION,1,Baby Shallots,MAIN,Mandatory,yes,700,15%,5%,866.9,0.8669,4.335,8.669,21.672,43.345,86.69
+prod-onion,Onion Pickle,RCP-ONION,1,Vinegar (food grade),SOUR,Mandatory,yes,100,0%,0%,100,0.1,0.5,1,2.5,5,10
+prod-onion,Onion Pickle,RCP-ONION,1,Red Chilli Powder,SPICE,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-onion,Onion Pickle,RCP-ONION,1,Mustard Seeds,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-onion,Onion Pickle,RCP-ONION,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-onion,Onion Pickle,RCP-ONION,1,Mustard Oil,OIL,Mandatory,yes,75,0%,0%,75,0.075,0.375,0.75,1.875,3.75,7.5
+prod-cucumber,Cucumber Pickle,RCP-CUCUMBER,1,Cucumber,MAIN,Mandatory,yes,720,6%,5%,806.3,0.8063,4.032,8.063,20.157,40.315,80.63
+prod-cucumber,Cucumber Pickle,RCP-CUCUMBER,1,Vinegar (food grade),SOUR,Mandatory,yes,120,0%,0%,120,0.12,0.6,1.2,3,6,12
+prod-cucumber,Cucumber Pickle,RCP-CUCUMBER,1,Mustard Seeds,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-cucumber,Cucumber Pickle,RCP-CUCUMBER,1,Dill,LEAFY,Mandatory,yes,30,20%,0%,37.5,0.0375,0.188,0.375,0.938,1.875,3.75
+prod-cucumber,Cucumber Pickle,RCP-CUCUMBER,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,85,0%,0%,85,0.085,0.425,0.85,2.125,4.25,8.5
+prod-cucumber,Cucumber Pickle,RCP-CUCUMBER,1,Turmeric Powder,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-mixed-veg,Mixed Vegetable Pickle,RCP-MIXED-VEG,1,Carrot,MAIN,Mandatory,yes,250,12%,10%,315.7,0.3157,1.579,3.157,7.893,15.785,31.57
+prod-mixed-veg,Mixed Vegetable Pickle,RCP-MIXED-VEG,1,Cauliflower,MAIN,Mandatory,yes,250,30%,10%,396.8,0.3968,1.984,3.968,9.92,19.84,39.68
+prod-mixed-veg,Mixed Vegetable Pickle,RCP-MIXED-VEG,1,Turnip,MAIN,Mandatory,yes,200,15%,10%,261.4,0.2614,1.307,2.614,6.535,13.07,26.14
+prod-mixed-veg,Mixed Vegetable Pickle,RCP-MIXED-VEG,1,Mustard Oil,OIL,Mandatory,yes,130,0%,0%,130,0.13,0.65,1.3,3.25,6.5,13
+prod-mixed-veg,Mixed Vegetable Pickle,RCP-MIXED-VEG,1,Red Chilli Powder,SPICE,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-mixed-veg,Mixed Vegetable Pickle,RCP-MIXED-VEG,1,Fennel Seeds,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-mixed-veg,Mixed Vegetable Pickle,RCP-MIXED-VEG,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-mixed-veg,Mixed Vegetable Pickle,RCP-MIXED-VEG,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,100,0%,0%,100,0.1,0.5,1,2.5,5,10
+prod-beetroot,Beetroot Pickle,RCP-BEETROOT,1,Beetroot,MAIN,Mandatory,yes,720,18%,5%,924.3,0.9243,4.622,9.243,23.108,46.215,92.43
+prod-beetroot,Beetroot Pickle,RCP-BEETROOT,1,Vinegar (food grade),SOUR,Mandatory,yes,100,0%,0%,100,0.1,0.5,1,2.5,5,10
+prod-beetroot,Beetroot Pickle,RCP-BEETROOT,1,Black Pepper,SPICE,Mandatory,yes,15,0%,0%,15,0.015,0.075,0.15,0.375,0.75,1.5
+prod-beetroot,Beetroot Pickle,RCP-BEETROOT,1,Mustard Seeds,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-beetroot,Beetroot Pickle,RCP-BEETROOT,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-beetroot,Beetroot Pickle,RCP-BEETROOT,1,Groundnut Oil,OIL,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-radish,Radish Pickle,RCP-RADISH,1,White Radish,MAIN,Mandatory,yes,740,15%,10%,967.3,0.9673,4.837,9.673,24.183,48.365,96.73
+prod-radish,Radish Pickle,RCP-RADISH,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-radish,Radish Pickle,RCP-RADISH,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-radish,Radish Pickle,RCP-RADISH,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,100,0%,0%,100,0.1,0.5,1,2.5,5,10
+prod-radish,Radish Pickle,RCP-RADISH,1,Groundnut Oil,OIL,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-cauliflower,Cauliflower Pickle,RCP-CAULIFLOWER,1,Cauliflower,MAIN,Mandatory,yes,700,30%,10%,1111.1,1.1111,5.556,11.111,27.777,55.555,111.11
+prod-cauliflower,Cauliflower Pickle,RCP-CAULIFLOWER,1,Mustard Oil,OIL,Mandatory,yes,130,0%,0%,130,0.13,0.65,1.3,3.25,6.5,13
+prod-cauliflower,Cauliflower Pickle,RCP-CAULIFLOWER,1,Fennel Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-cauliflower,Cauliflower Pickle,RCP-CAULIFLOWER,1,Nigella Seeds (Kalonji),SPICE,Mandatory,yes,15,0%,0%,15,0.015,0.075,0.15,0.375,0.75,1.5
+prod-cauliflower,Cauliflower Pickle,RCP-CAULIFLOWER,1,Red Chilli Powder,SPICE,Mandatory,yes,55,0%,0%,55,0.055,0.275,0.55,1.375,2.75,5.5
+prod-cauliflower,Cauliflower Pickle,RCP-CAULIFLOWER,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-gongura,Gongura Pickle,RCP-GONGURA,1,Gongura Leaves (Red-stem),LEAFY,Mandatory,yes,580,35%,35%,1372.6,1.3726,6.863,13.726,34.315,68.63,137.26
+prod-gongura,Gongura Pickle,RCP-GONGURA,1,Groundnut Oil,OIL,Mandatory,yes,190,0%,3%,195.9,0.1959,0.98,1.959,4.897,9.795,19.59
+prod-gongura,Gongura Pickle,RCP-GONGURA,1,Dry Red Chilli (whole),SPICE,Mandatory,yes,100,5%,0%,105.3,0.1053,0.526,1.053,2.632,5.265,10.53
+prod-gongura,Gongura Pickle,RCP-GONGURA,1,Garlic Cloves,AROMATIC,Mandatory,yes,50,15%,10%,65.4,0.0654,0.327,0.654,1.635,3.27,6.54
+prod-gongura,Gongura Pickle,RCP-GONGURA,1,Mustard Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-gongura,Gongura Pickle,RCP-GONGURA,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-gongura-garlic,Gongura Garlic Pickle,RCP-GONGURA-GARLIC,1,Gongura Leaves (Red-stem),LEAFY,Mandatory,yes,500,35%,35%,1183.6,1.1836,5.918,11.836,29.59,59.18,118.36
+prod-gongura-garlic,Gongura Garlic Pickle,RCP-GONGURA-GARLIC,1,Garlic Cloves,AROMATIC,Mandatory,yes,200,15%,10%,261.4,0.2614,1.307,2.614,6.535,13.07,26.14
+prod-gongura-garlic,Gongura Garlic Pickle,RCP-GONGURA-GARLIC,1,Sesame Oil,OIL,Mandatory,yes,150,0%,3%,154.6,0.1546,0.773,1.546,3.865,7.73,15.46
+prod-gongura-garlic,Gongura Garlic Pickle,RCP-GONGURA-GARLIC,1,Red Chilli Powder,SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-gongura-garlic,Gongura Garlic Pickle,RCP-GONGURA-GARLIC,1,Fenugreek Seeds,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-gongura-garlic,Gongura Garlic Pickle,RCP-GONGURA-GARLIC,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,65,0%,0%,65,0.065,0.325,0.65,1.625,3.25,6.5
+prod-gongura-mango,Gongura Mango Pickle,RCP-GONGURA-MANGO,1,Gongura Leaves (Red-stem),LEAFY,Mandatory,yes,400,35%,35%,946.9,0.9469,4.734,9.469,23.672,47.345,94.69
+prod-gongura-mango,Gongura Mango Pickle,RCP-GONGURA-MANGO,1,Raw Mango,MAIN,Mandatory,yes,300,25%,10%,444.4,0.4444,2.222,4.444,11.11,22.22,44.44
+prod-gongura-mango,Gongura Mango Pickle,RCP-GONGURA-MANGO,1,Groundnut Oil,OIL,Mandatory,yes,160,0%,3%,164.9,0.1649,0.825,1.649,4.122,8.245,16.49
+prod-gongura-mango,Gongura Mango Pickle,RCP-GONGURA-MANGO,1,Red Chilli Powder,SPICE,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-gongura-mango,Gongura Mango Pickle,RCP-GONGURA-MANGO,1,Mustard Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-gongura-mango,Gongura Mango Pickle,RCP-GONGURA-MANGO,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-curry-leaves,Curry Leaves Pickle,RCP-CURRY-LEAVES,1,Curry Leaves,LEAFY,Mandatory,yes,500,30%,35%,1098.9,1.0989,5.495,10.989,27.473,54.945,109.89
+prod-curry-leaves,Curry Leaves Pickle,RCP-CURRY-LEAVES,1,Tamarind (seeded block),SOUR,Mandatory,yes,150,30%,0%,214.3,0.2143,1.071,2.143,5.357,10.715,21.43
+prod-curry-leaves,Curry Leaves Pickle,RCP-CURRY-LEAVES,1,Roasted Chana Dal,PULSE,Mandatory,yes,100,0%,0%,100,0.1,0.5,1,2.5,5,10
+prod-curry-leaves,Curry Leaves Pickle,RCP-CURRY-LEAVES,1,Red Chilli Powder,SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-curry-leaves,Curry Leaves Pickle,RCP-CURRY-LEAVES,1,Sesame Oil,OIL,Mandatory,yes,120,0%,3%,123.7,0.1237,0.619,1.237,3.092,6.185,12.37
+prod-curry-leaves,Curry Leaves Pickle,RCP-CURRY-LEAVES,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-coriander,Coriander Pickle,RCP-CORIANDER,1,Coriander Leaves,LEAFY,Mandatory,yes,600,30%,35%,1318.7,1.3187,6.593,13.187,32.968,65.935,131.87
+prod-coriander,Coriander Pickle,RCP-CORIANDER,1,Green Chilli,MAIN,Mandatory,yes,100,8%,10%,120.8,0.1208,0.604,1.208,3.02,6.04,12.08
+prod-coriander,Coriander Pickle,RCP-CORIANDER,1,Garlic Cloves,AROMATIC,Mandatory,yes,60,15%,10%,78.4,0.0784,0.392,0.784,1.96,3.92,7.84
+prod-coriander,Coriander Pickle,RCP-CORIANDER,1,Lemon Juice,SOUR,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-coriander,Coriander Pickle,RCP-CORIANDER,1,Groundnut Oil,OIL,Mandatory,yes,110,0%,3%,113.4,0.1134,0.567,1.134,2.835,5.67,11.34
+prod-coriander,Coriander Pickle,RCP-CORIANDER,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-mint,Mint Pickle,RCP-MINT,1,Mint Leaves,LEAFY,Mandatory,yes,600,30%,35%,1318.7,1.3187,6.593,13.187,32.968,65.935,131.87
+prod-mint,Mint Pickle,RCP-MINT,1,Tamarind (seeded block),SOUR,Mandatory,yes,100,30%,0%,142.9,0.1429,0.715,1.429,3.572,7.145,14.29
+prod-mint,Mint Pickle,RCP-MINT,1,Green Chilli,MAIN,Mandatory,yes,80,8%,10%,96.6,0.0966,0.483,0.966,2.415,4.83,9.66
+prod-mint,Mint Pickle,RCP-MINT,1,Cumin Seeds,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-mint,Mint Pickle,RCP-MINT,1,Sesame Oil,OIL,Mandatory,yes,120,0%,3%,123.7,0.1237,0.619,1.237,3.092,6.185,12.37
+prod-mint,Mint Pickle,RCP-MINT,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-tamarind,Tamarind Pickle,RCP-TAMARIND,1,Tamarind Pulp (seedless),SOUR,Mandatory,yes,650,5%,10%,760.2,0.7602,3.801,7.602,19.005,38.01,76.02
+prod-tamarind,Tamarind Pickle,RCP-TAMARIND,1,Jaggery,SWEET,Mandatory,yes,200,0%,0%,200,0.2,1,2,5,10,20
+prod-tamarind,Tamarind Pickle,RCP-TAMARIND,1,Mustard Seeds,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-tamarind,Tamarind Pickle,RCP-TAMARIND,1,Fenugreek Seeds,SPICE,Mandatory,yes,15,0%,0%,15,0.015,0.075,0.15,0.375,0.75,1.5
+prod-tamarind,Tamarind Pickle,RCP-TAMARIND,1,Sesame Oil,OIL,Mandatory,yes,70,0%,3%,72.2,0.0722,0.361,0.722,1.805,3.61,7.22
+prod-tamarind,Tamarind Pickle,RCP-TAMARIND,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,45,0%,0%,45,0.045,0.225,0.45,1.125,2.25,4.5
+prod-drumstick,Drumstick Pickle,RCP-DRUMSTICK,1,Drumstick Pods,MAIN,Mandatory,yes,600,15%,15%,830.4,0.8304,4.152,8.304,20.76,41.52,83.04
+prod-drumstick,Drumstick Pickle,RCP-DRUMSTICK,1,Tamarind (seeded block),SOUR,Mandatory,yes,120,30%,10%,190.5,0.1905,0.953,1.905,4.763,9.525,19.05
+prod-drumstick,Drumstick Pickle,RCP-DRUMSTICK,1,Sesame Paste,NUT,Mandatory,yes,120,0%,0%,120,0.12,0.6,1.2,3,6,12
+prod-drumstick,Drumstick Pickle,RCP-DRUMSTICK,1,Red Chilli Powder,SPICE,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-drumstick,Drumstick Pickle,RCP-DRUMSTICK,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-drumstick,Drumstick Pickle,RCP-DRUMSTICK,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-amla,Amla Heritage Pickle,RCP-AMLA,1,Indian Gooseberry (Amla),MAIN,Mandatory,yes,650,15%,10%,849.7,0.8497,4.248,8.497,21.242,42.485,84.97
+prod-amla,Amla Heritage Pickle,RCP-AMLA,1,Groundnut Oil,OIL,Mandatory,yes,160,0%,0%,160,0.16,0.8,1.6,4,8,16
+prod-amla,Amla Heritage Pickle,RCP-AMLA,1,Fennel Seeds,SPICE,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-amla,Amla Heritage Pickle,RCP-AMLA,1,Nigella Seeds (Kalonji),SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-amla,Amla Heritage Pickle,RCP-AMLA,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-amla,Amla Heritage Pickle,RCP-AMLA,1,Rock Salt,SALT,Mandatory,yes,120,0%,0%,120,0.12,0.6,1.2,3,6,12
+prod-jackfruit,Jackfruit Pickle,RCP-JACKFRUIT,1,Raw Jackfruit,MAIN,Mandatory,yes,680,40%,10%,1259.3,1.2593,6.296,12.593,31.483,62.965,125.93
+prod-jackfruit,Jackfruit Pickle,RCP-JACKFRUIT,1,Groundnut Oil,OIL,Mandatory,yes,130,0%,0%,130,0.13,0.65,1.3,3.25,6.5,13
+prod-jackfruit,Jackfruit Pickle,RCP-JACKFRUIT,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-jackfruit,Jackfruit Pickle,RCP-JACKFRUIT,1,Red Chilli Powder,SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-jackfruit,Jackfruit Pickle,RCP-JACKFRUIT,1,Fenugreek Seeds,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-jackfruit,Jackfruit Pickle,RCP-JACKFRUIT,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-gooseberry,Gooseberry Pickle,RCP-GOOSEBERRY,1,Indian Gooseberry (Amla),MAIN,Mandatory,yes,750,15%,10%,980.4,0.9804,4.902,9.804,24.51,49.02,98.04
+prod-gooseberry,Gooseberry Pickle,RCP-GOOSEBERRY,1,Rock Salt,SALT,Mandatory,yes,130,0%,0%,130,0.13,0.65,1.3,3.25,6.5,13
+prod-gooseberry,Gooseberry Pickle,RCP-GOOSEBERRY,1,Green Chilli,MAIN,Mandatory,yes,50,8%,10%,60.4,0.0604,0.302,0.604,1.51,3.02,6.04
+prod-gooseberry,Gooseberry Pickle,RCP-GOOSEBERRY,1,Lemon Juice,SOUR,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-gooseberry,Gooseberry Pickle,RCP-GOOSEBERRY,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-indian-olive,Indian Olive Pickle,RCP-INDIAN-OLIVE,1,Indian Olive,MAIN,Mandatory,yes,700,10%,10%,864.2,0.8642,4.321,8.642,21.605,43.21,86.42
+prod-indian-olive,Indian Olive Pickle,RCP-INDIAN-OLIVE,1,Mustard Oil,OIL,Mandatory,yes,120,0%,0%,120,0.12,0.6,1.2,3,6,12
+prod-indian-olive,Indian Olive Pickle,RCP-INDIAN-OLIVE,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-indian-olive,Indian Olive Pickle,RCP-INDIAN-OLIVE,1,Fennel Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-indian-olive,Indian Olive Pickle,RCP-INDIAN-OLIVE,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-indian-olive,Indian Olive Pickle,RCP-INDIAN-OLIVE,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-mixed-fruit,Mixed Fruit Pickle,RCP-MIXED-FRUIT,1,Raw Mango,MAIN,Mandatory,yes,250,25%,5%,350.8,0.3508,1.754,3.508,8.77,17.54,35.08
+prod-mixed-fruit,Mixed Fruit Pickle,RCP-MIXED-FRUIT,1,Indian Gooseberry (Amla),MAIN,Mandatory,yes,200,15%,5%,247.7,0.2477,1.238,2.477,6.192,12.385,24.77
+prod-mixed-fruit,Mixed Fruit Pickle,RCP-MIXED-FRUIT,1,Hog Plum,MAIN,Mandatory,yes,150,15%,5%,185.8,0.1858,0.929,1.858,4.645,9.29,18.58
+prod-mixed-fruit,Mixed Fruit Pickle,RCP-MIXED-FRUIT,1,Jaggery,SWEET,Mandatory,yes,270,0%,0%,270,0.27,1.35,2.7,6.75,13.5,27
+prod-mixed-fruit,Mixed Fruit Pickle,RCP-MIXED-FRUIT,1,Red Chilli Powder,SPICE,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-mixed-fruit,Mixed Fruit Pickle,RCP-MIXED-FRUIT,1,Fennel Seeds,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-mixed-fruit,Mixed Fruit Pickle,RCP-MIXED-FRUIT,1,Cumin Seeds,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-mixed-fruit,Mixed Fruit Pickle,RCP-MIXED-FRUIT,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-wood-apple,Wood Apple Pickle,RCP-WOOD-APPLE,1,"Wood Apple (Pulp, from whole fruit)",MAIN,Mandatory,yes,650,55%,15%,1699.3,1.6993,8.496,16.993,42.483,84.965,169.93
+prod-wood-apple,Wood Apple Pickle,RCP-WOOD-APPLE,1,Sesame Oil,OIL,Mandatory,yes,130,0%,3%,134,0.134,0.67,1.34,3.35,6.7,13.4
+prod-wood-apple,Wood Apple Pickle,RCP-WOOD-APPLE,1,Red Chilli Powder,SPICE,Mandatory,yes,90,0%,0%,90,0.09,0.45,0.9,2.25,4.5,9
+prod-wood-apple,Wood Apple Pickle,RCP-WOOD-APPLE,1,Mustard Seeds,SPICE,Mandatory,yes,35,0%,0%,35,0.035,0.175,0.35,0.875,1.75,3.5
+prod-wood-apple,Wood Apple Pickle,RCP-WOOD-APPLE,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,90,0%,0%,90,0.09,0.45,0.9,2.25,4.5,9
+prod-wood-apple,Wood Apple Pickle,RCP-WOOD-APPLE,1,Asafoetida (Hing),SPICE,Mandatory,yes,5,0%,0%,5,0.005,0.025,0.05,0.125,0.25,0.5
+prod-chicken,Chicken Pickle,RCP-CHICKEN,1,Chicken with Bone,PROTEIN,Mandatory,yes,650,5%,30%,977.4,0.9774,4.887,9.774,24.435,48.87,97.74
+prod-chicken,Chicken Pickle,RCP-CHICKEN,1,Groundnut Oil,OIL,Mandatory,yes,180,0%,3%,185.6,0.1856,0.928,1.856,4.64,9.28,18.56
+prod-chicken,Chicken Pickle,RCP-CHICKEN,1,Ginger,AROMATIC,Mandatory,yes,35,10%,10%,43.2,0.0432,0.216,0.432,1.08,2.16,4.32
+prod-chicken,Chicken Pickle,RCP-CHICKEN,1,Garlic Cloves,AROMATIC,Mandatory,yes,35,15%,10%,45.8,0.0458,0.229,0.458,1.145,2.29,4.58
+prod-chicken,Chicken Pickle,RCP-CHICKEN,1,Guntur Red Chilli Powder,SPICE,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-chicken,Chicken Pickle,RCP-CHICKEN,1,Lemon Juice,SOUR,Mandatory,yes,20,0%,10%,22.2,0.0222,0.111,0.222,0.555,1.11,2.22
+prod-chicken,Chicken Pickle,RCP-CHICKEN,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-gongura-chicken,Gongura Chicken Pickle,RCP-GONGURA-CHICKEN,1,Chicken with Bone,PROTEIN,Mandatory,yes,550,5%,30%,827.1,0.8271,4.136,8.271,20.677,41.355,82.71
+prod-gongura-chicken,Gongura Chicken Pickle,RCP-GONGURA-CHICKEN,1,Gongura Leaves (Red-stem),LEAFY,Mandatory,yes,250,35%,35%,591.7,0.5917,2.958,5.917,14.793,29.585,59.17
+prod-gongura-chicken,Gongura Chicken Pickle,RCP-GONGURA-CHICKEN,1,Groundnut Oil,OIL,Mandatory,yes,110,0%,3%,113.4,0.1134,0.567,1.134,2.835,5.67,11.34
+prod-gongura-chicken,Gongura Chicken Pickle,RCP-GONGURA-CHICKEN,1,Garlic Cloves,AROMATIC,Mandatory,yes,30,15%,10%,39.2,0.0392,0.196,0.392,0.98,1.96,3.92
+prod-gongura-chicken,Gongura Chicken Pickle,RCP-GONGURA-CHICKEN,1,Red Chilli Powder,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-gongura-chicken,Gongura Chicken Pickle,RCP-GONGURA-CHICKEN,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,35,0%,0%,35,0.035,0.175,0.35,0.875,1.75,3.5
+prod-boneless-chicken,Boneless Chicken Pickle,RCP-BONELESS-CHICKEN,1,Boneless Chicken,PROTEIN,Mandatory,yes,700,8%,30%,1087,1.087,5.435,10.87,27.175,54.35,108.7
+prod-boneless-chicken,Boneless Chicken Pickle,RCP-BONELESS-CHICKEN,1,Groundnut Oil,OIL,Mandatory,yes,140,0%,3%,144.3,0.1443,0.722,1.443,3.608,7.215,14.43
+prod-boneless-chicken,Boneless Chicken Pickle,RCP-BONELESS-CHICKEN,1,Ginger,AROMATIC,Mandatory,yes,30,10%,10%,37,0.037,0.185,0.37,0.925,1.85,3.7
+prod-boneless-chicken,Boneless Chicken Pickle,RCP-BONELESS-CHICKEN,1,Garlic Cloves,AROMATIC,Mandatory,yes,30,15%,10%,39.2,0.0392,0.196,0.392,0.98,1.96,3.92
+prod-boneless-chicken,Boneless Chicken Pickle,RCP-BONELESS-CHICKEN,1,Red Chilli Powder,SPICE,Mandatory,yes,35,0%,0%,35,0.035,0.175,0.35,0.875,1.75,3.5
+prod-boneless-chicken,Boneless Chicken Pickle,RCP-BONELESS-CHICKEN,1,Garam Masala,SPICE,Mandatory,yes,15,0%,0%,15,0.015,0.075,0.15,0.375,0.75,1.5
+prod-boneless-chicken,Boneless Chicken Pickle,RCP-BONELESS-CHICKEN,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-mutton,Mutton Pickle,RCP-MUTTON,1,Mutton,PROTEIN,Mandatory,yes,650,12%,30%,1055.1,1.0551,5.276,10.551,26.377,52.755,105.51
+prod-mutton,Mutton Pickle,RCP-MUTTON,1,Groundnut Oil,OIL,Mandatory,yes,170,0%,3%,175.3,0.1753,0.876,1.753,4.383,8.765,17.53
+prod-mutton,Mutton Pickle,RCP-MUTTON,1,Ginger,AROMATIC,Mandatory,yes,35,10%,10%,43.2,0.0432,0.216,0.432,1.08,2.16,4.32
+prod-mutton,Mutton Pickle,RCP-MUTTON,1,Garlic Cloves,AROMATIC,Mandatory,yes,35,15%,10%,45.8,0.0458,0.229,0.458,1.145,2.29,4.58
+prod-mutton,Mutton Pickle,RCP-MUTTON,1,Black Pepper,SPICE,Mandatory,yes,20,0%,0%,20,0.02,0.1,0.2,0.5,1,2
+prod-mutton,Mutton Pickle,RCP-MUTTON,1,Red Chilli Powder,SPICE,Mandatory,yes,45,0%,0%,45,0.045,0.225,0.45,1.125,2.25,4.5
+prod-mutton,Mutton Pickle,RCP-MUTTON,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,45,0%,0%,45,0.045,0.225,0.45,1.125,2.25,4.5
+prod-prawn,Prawn Pickle,RCP-PRAWN,1,"Sea Prawns (peeled, deveined)",PROTEIN,Mandatory,yes,650,5%,30%,977.5,0.9775,4.888,9.775,24.438,48.875,97.75
+prod-prawn,Prawn Pickle,RCP-PRAWN,1,Sesame Oil,OIL,Mandatory,yes,150,0%,3%,154.6,0.1546,0.773,1.546,3.865,7.73,15.46
+prod-prawn,Prawn Pickle,RCP-PRAWN,1,Garlic Cloves,AROMATIC,Mandatory,yes,40,15%,10%,52.3,0.0523,0.262,0.523,1.308,2.615,5.23
+prod-prawn,Prawn Pickle,RCP-PRAWN,1,Red Chilli Powder,SPICE,Mandatory,yes,45,0%,0%,45,0.045,0.225,0.45,1.125,2.25,4.5
+prod-prawn,Prawn Pickle,RCP-PRAWN,1,Tamarind (seeded block),SOUR,Mandatory,yes,70,30%,10%,111.1,0.1111,0.555,1.111,2.777,5.555,11.11
+prod-prawn,Prawn Pickle,RCP-PRAWN,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-prawn,Prawn Pickle,RCP-PRAWN,1,Turmeric Powder,SPICE,Mandatory,yes,5,0%,0%,5,0.005,0.025,0.05,0.125,0.25,0.5
+prod-fish,Fish Pickle,RCP-FISH,1,Boneless Fish,PROTEIN,Mandatory,yes,650,10%,30%,1031.7,1.0317,5.159,10.317,25.793,51.585,103.17
+prod-fish,Fish Pickle,RCP-FISH,1,Groundnut Oil,OIL,Mandatory,yes,150,0%,3%,154.6,0.1546,0.773,1.546,3.865,7.73,15.46
+prod-fish,Fish Pickle,RCP-FISH,1,Mustard Seeds,SPICE,Mandatory,yes,30,0%,0%,30,0.03,0.15,0.3,0.75,1.5,3
+prod-fish,Fish Pickle,RCP-FISH,1,Garlic Cloves,AROMATIC,Mandatory,yes,40,15%,10%,52.3,0.0523,0.262,0.523,1.308,2.615,5.23
+prod-fish,Fish Pickle,RCP-FISH,1,Red Chilli Powder,SPICE,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-fish,Fish Pickle,RCP-FISH,1,Tamarind (seeded block),SOUR,Mandatory,yes,50,30%,10%,79.4,0.0794,0.397,0.794,1.985,3.97,7.94
+prod-fish,Fish Pickle,RCP-FISH,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-gongura-prawn,Gongura Prawn Pickle,RCP-GONGURA-PRAWN,1,"Sea Prawns (peeled, deveined)",PROTEIN,Mandatory,yes,550,5%,30%,827.1,0.8271,4.136,8.271,20.677,41.355,82.71
+prod-gongura-prawn,Gongura Prawn Pickle,RCP-GONGURA-PRAWN,1,Gongura Leaves (Red-stem),LEAFY,Mandatory,yes,250,35%,35%,591.7,0.5917,2.958,5.917,14.793,29.585,59.17
+prod-gongura-prawn,Gongura Prawn Pickle,RCP-GONGURA-PRAWN,1,Sesame Oil,OIL,Mandatory,yes,110,0%,3%,113.4,0.1134,0.567,1.134,2.835,5.67,11.34
+prod-gongura-prawn,Gongura Prawn Pickle,RCP-GONGURA-PRAWN,1,Garlic Cloves,AROMATIC,Mandatory,yes,30,15%,10%,39.2,0.0392,0.196,0.392,0.98,1.96,3.92
+prod-gongura-prawn,Gongura Prawn Pickle,RCP-GONGURA-PRAWN,1,Red Chilli Powder,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-gongura-prawn,Gongura Prawn Pickle,RCP-GONGURA-PRAWN,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,35,0%,0%,35,0.035,0.175,0.35,0.875,1.75,3.5
+prod-usirikaya-niluva,Usirikaya Niluva Pickle,RCP-USIRIKAYA-NILUVA,1,Indian Gooseberry (Amla),MAIN,Mandatory,yes,700,15%,10%,915,0.915,4.575,9.15,22.875,45.75,91.5
+prod-usirikaya-niluva,Usirikaya Niluva Pickle,RCP-USIRIKAYA-NILUVA,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-usirikaya-niluva,Usirikaya Niluva Pickle,RCP-USIRIKAYA-NILUVA,1,Fenugreek Seeds,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-usirikaya-niluva,Usirikaya Niluva Pickle,RCP-USIRIKAYA-NILUVA,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-usirikaya-niluva,Usirikaya Niluva Pickle,RCP-USIRIKAYA-NILUVA,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,110,0%,0%,110,0.11,0.55,1.1,2.75,5.5,11
+prod-usirikaya-niluva,Usirikaya Niluva Pickle,RCP-USIRIKAYA-NILUVA,1,Groundnut Oil,OIL,Mandatory,yes,95,0%,0%,95,0.095,0.475,0.95,2.375,4.75,9.5
+prod-kakarakaya,Kakarakaya Pickle,RCP-KAKARAKAYA,1,Bitter Gourd,MAIN,Mandatory,yes,600,12%,15%,802.1,0.8021,4.011,8.021,20.052,40.105,80.21
+prod-kakarakaya,Kakarakaya Pickle,RCP-KAKARAKAYA,1,Tamarind (seeded block),SOUR,Mandatory,yes,120,30%,10%,190.5,0.1905,0.953,1.905,4.763,9.525,19.05
+prod-kakarakaya,Kakarakaya Pickle,RCP-KAKARAKAYA,1,Jaggery,SWEET,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-kakarakaya,Kakarakaya Pickle,RCP-KAKARAKAYA,1,Red Chilli Powder,SPICE,Mandatory,yes,70,0%,0%,70,0.07,0.35,0.7,1.75,3.5,7
+prod-kakarakaya,Kakarakaya Pickle,RCP-KAKARAKAYA,1,Sesame Oil,OIL,Mandatory,yes,100,0%,3%,103.1,0.1031,0.515,1.031,2.578,5.155,10.31
+prod-kakarakaya,Kakarakaya Pickle,RCP-KAKARAKAYA,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,50,0%,0%,50,0.05,0.25,0.5,1.25,2.5,5
+prod-dosakaya,Dosakaya Pickle,RCP-DOSAKAYA,1,Yellow Cucumber (Dosakaya),MAIN,Mandatory,yes,700,12%,10%,883.8,0.8838,4.419,8.838,22.095,44.19,88.38
+prod-dosakaya,Dosakaya Pickle,RCP-DOSAKAYA,1,Mustard Powder (ground seed / flour),SPICE,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-dosakaya,Dosakaya Pickle,RCP-DOSAKAYA,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,90,0%,0%,90,0.09,0.45,0.9,2.25,4.5,9
+prod-dosakaya,Dosakaya Pickle,RCP-DOSAKAYA,1,Fenugreek Seeds,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-dosakaya,Dosakaya Pickle,RCP-DOSAKAYA,1,Sesame Oil,OIL,Mandatory,yes,115,0%,0%,115,0.115,0.575,1.15,2.875,5.75,11.5
+prod-dosakaya,Dosakaya Pickle,RCP-DOSAKAYA,1,Turmeric Powder,SPICE,Mandatory,yes,10,0%,0%,10,0.01,0.05,0.1,0.25,0.5,1
+prod-pulihora-gongura,Pulihora Gongura Pickle,RCP-PULIHORA-GONGURA,1,Gongura Leaves (Red-stem),LEAFY,Mandatory,yes,600,35%,35%,1420.1,1.4201,7.101,14.201,35.502,71.005,142.01
+prod-pulihora-gongura,Pulihora Gongura Pickle,RCP-PULIHORA-GONGURA,1,Groundnut Oil,OIL,Mandatory,yes,150,0%,3%,154.6,0.1546,0.773,1.546,3.865,7.73,15.46
+prod-pulihora-gongura,Pulihora Gongura Pickle,RCP-PULIHORA-GONGURA,1,Peanuts,NUT,Mandatory,yes,80,0%,0%,80,0.08,0.4,0.8,2,4,8
+prod-pulihora-gongura,Pulihora Gongura Pickle,RCP-PULIHORA-GONGURA,1,Mustard Seeds,SPICE,Mandatory,yes,25,0%,0%,25,0.025,0.125,0.25,0.625,1.25,2.5
+prod-pulihora-gongura,Pulihora Gongura Pickle,RCP-PULIHORA-GONGURA,1,Dry Red Chilli (whole),SPICE,Mandatory,yes,60,5%,0%,63.2,0.0632,0.316,0.632,1.58,3.16,6.32
+prod-pulihora-gongura,Pulihora Gongura Pickle,RCP-PULIHORA-GONGURA,1,Curry Leaves,LEAFY,Mandatory,yes,25,30%,35%,54.9,0.0549,0.275,0.549,1.373,2.745,5.49
+prod-pulihora-gongura,Pulihora Gongura Pickle,RCP-PULIHORA-GONGURA,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-green-mango-thokku,Green Mango Thokku,RCP-GREEN-MANGO-THOKKU,1,Raw Mango,MAIN,Mandatory,yes,650,40%,30%,1547.6,1.5476,7.738,15.476,38.69,77.38,154.76
+prod-green-mango-thokku,Green Mango Thokku,RCP-GREEN-MANGO-THOKKU,1,Jaggery,SWEET,Mandatory,yes,150,0%,0%,150,0.15,0.75,1.5,3.75,7.5,15
+prod-green-mango-thokku,Green Mango Thokku,RCP-GREEN-MANGO-THOKKU,1,Sesame Oil,OIL,Mandatory,yes,100,0%,3%,103.1,0.1031,0.515,1.031,2.578,5.155,10.31
+prod-green-mango-thokku,Green Mango Thokku,RCP-GREEN-MANGO-THOKKU,1,Red Chilli Powder,SPICE,Mandatory,yes,40,0%,0%,40,0.04,0.2,0.4,1,2,4
+prod-green-mango-thokku,Green Mango Thokku,RCP-GREEN-MANGO-THOKKU,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,45,0%,0%,45,0.045,0.225,0.45,1.125,2.25,4.5
+prod-green-mango-thokku,Green Mango Thokku,RCP-GREEN-MANGO-THOKKU,1,Fenugreek Seeds,SPICE,Mandatory,yes,15,0%,0%,15,0.015,0.075,0.15,0.375,0.75,1.5
+prod-nalla-karam,Nalla Karam Pickle,RCP-NALLA-KARAM,1,Roasted Urad Dal,PULSE,Mandatory,yes,250,0%,2%,255.1,0.2551,1.276,2.551,6.378,12.755,25.51
+prod-nalla-karam,Nalla Karam Pickle,RCP-NALLA-KARAM,1,Garlic Cloves,AROMATIC,Mandatory,yes,150,15%,5%,185.8,0.1858,0.929,1.858,4.645,9.29,18.58
+prod-nalla-karam,Nalla Karam Pickle,RCP-NALLA-KARAM,1,Dry Red Chilli (whole),SPICE,Mandatory,yes,200,5%,2%,214.8,0.2148,1.074,2.148,5.37,10.74,21.48
+prod-nalla-karam,Nalla Karam Pickle,RCP-NALLA-KARAM,1,Tamarind (seeded block),SOUR,Mandatory,yes,100,30%,5%,150.4,0.1504,0.752,1.504,3.76,7.52,15.04
+prod-nalla-karam,Nalla Karam Pickle,RCP-NALLA-KARAM,1,Cumin Seeds,SPICE,Mandatory,yes,30,0%,2%,30.6,0.0306,0.153,0.306,0.765,1.53,3.06
+prod-nalla-karam,Nalla Karam Pickle,RCP-NALLA-KARAM,1,"Salt (Iodised/Non-iodised, food grade)",SALT,Mandatory,yes,60,0%,0%,60,0.06,0.3,0.6,1.5,3,6
+prod-nalla-karam,Nalla Karam Pickle,RCP-NALLA-KARAM,1,Sesame Oil,OIL,Mandatory,yes,210,0%,0%,210,0.21,1.05,2.1,5.25,10.5,21
