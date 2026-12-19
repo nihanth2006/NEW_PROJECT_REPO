@@ -89,11 +89,19 @@ export type NewCostKind = 'PACKAGING' | 'LABOUR' | 'OTHER';
 export type NewCostBasis = 'PER_JAR' | 'PER_KG' | 'PER_BATCH';
 
 /** Client-side form validation mirrors the database rules (the database remains the authority). Blank never becomes 0. */
+/** Number of digits after the decimal point in a plain numeric string. */
+function decimalPlaces(t: string): number {
+  const i = t.indexOf('.');
+  return i < 0 ? 0 : t.length - i - 1;
+}
+
 export function validateCostInput(f: { amount: string; evidence: string }): { ok: true; amount: number } | { ok: false; error: string } {
   const t = f.amount.trim();
   if (t === '') return { ok: false, error: 'Enter the actual amount in rupees. Leave the cost unentered if it is not known.' };
+  if (/,/.test(t)) return { ok: false, error: 'Enter the amount without commas, for example 1250.50.' };
   const n = Number(t);
   if (!Number.isFinite(n) || n <= 0) return { ok: false, error: 'Amount must be a number greater than zero.' };
+  if (decimalPlaces(t) > 2) return { ok: false, error: 'Use at most 2 decimal places (paise).' };
   if (n >= 10000000) return { ok: false, error: 'Amount is unrealistically large.' };
   if (f.evidence.trim().length < 10) return { ok: false, error: 'Evidence (invoice, quotation or payroll reference) is required — at least 10 characters.' };
   return { ok: true, amount: n };
@@ -102,12 +110,17 @@ export function validateCostInput(f: { amount: string; evidence: string }): { ok
 export function validateOpeningStock(f: { materialKey: string; quantity: string; unitCost: string; evidence: string; expiry: string }, today = new Date()):
   { ok: true; quantity: number; unitCost: number | null; expiry: string | null } | { ok: false; error: string } {
   if (!f.materialKey) return { ok: false, error: 'Choose the ingredient.' };
+  if (/,/.test(f.quantity) || /,/.test(f.unitCost)) return { ok: false, error: 'Enter numbers without commas, for example 1250.5.' };
   const q = Number(f.quantity.trim());
   if (f.quantity.trim() === '' || !Number.isFinite(q) || q <= 0) return { ok: false, error: 'Enter the counted quantity (greater than zero).' };
+  if (decimalPlaces(f.quantity.trim()) > 3) return { ok: false, error: 'Quantity can have at most 3 decimal places.' };
+  if (q >= 100000000) return { ok: false, error: 'Quantity is unrealistically large. Check the number and the unit.' };
   let unitCost: number | null = null;
   if (f.unitCost.trim() !== '') {
     unitCost = Number(f.unitCost.trim());
     if (!Number.isFinite(unitCost) || unitCost <= 0) return { ok: false, error: 'Unit cost must be greater than zero, or left empty if unknown.' };
+    if (decimalPlaces(f.unitCost.trim()) > 2) return { ok: false, error: 'Unit cost can have at most 2 decimal places (paise).' };
+    if (unitCost >= 10000000) return { ok: false, error: 'Unit cost is unrealistically large. Check the number.' };
   }
   if (f.evidence.trim().length < 10) return { ok: false, error: 'Evidence of the physical count (count sheet reference, date, counted by) is required.' };
   let expiry: string | null = null;

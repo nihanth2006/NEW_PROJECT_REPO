@@ -52,3 +52,16 @@ test('opening stock validation: unit cost blank stays null, expired refused', ()
   assert.equal(validateOpeningStock({ ...base, expiry: '31/12/2027' }).ok, false);
   assert.equal(validateOpeningStock({ ...base, materialKey: '' }).ok, false);
 });
+
+test('data-entry guards reject typo-sized, comma-formatted and over-precise numbers (no values are invented)', () => {
+  const base = { materialKey: 'x', quantity: '10', unitCost: '', evidence: 'Count sheet CS-1', expiry: '' };
+  assert.equal(validateCostInput({ amount: '1,250', evidence: 'Invoice INV-100' }).ok, false);
+  assert.equal(validateCostInput({ amount: '12.345', evidence: 'Invoice INV-100' }).ok, false);
+  assert.equal(validateCostInput({ amount: '12.34', evidence: 'Invoice INV-100' }).ok, true);
+  assert.equal(validateOpeningStock({ ...base, quantity: '1,000' }).ok, false);
+  assert.equal(validateOpeningStock({ ...base, quantity: '1.2345' }).ok, false);
+  assert.equal(validateOpeningStock({ ...base, quantity: '1000000000' }).ok, false);
+  assert.equal(validateOpeningStock({ ...base, unitCost: '9.999' }).ok, false);
+  assert.equal(validateOpeningStock({ ...base, unitCost: '99999999' }).ok, false);
+  assert.equal(validateOpeningStock({ ...base, quantity: '12.5', unitCost: '45.50' }).ok, true);
+});

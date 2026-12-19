@@ -1,0 +1,39 @@
+# PicklePro security and database reliability audit (non-payment) — 2026-12-19
+Method: read-only SQL against live project `evinazsokefuaxxgrmob` + shadow database tests. Nothing on live was changed in this audit.
+
+## 1. Results
+| Area | Result | Status |
+|---|---|---|
+| RLS coverage | 86 public tables, **all RLS-enabled**; 4 have RLS but no policy by design (`new_promo_codes`, `new_payment_events`, `new_razorpay_webhook_events`, `new_taste_feedback_investigations`: service-role only); 0 non-SELECT policies using `true`; 6 public-read policies are catalog/config only; 4 views are `security_invoker`. | VERIFIED AGAINST LIVE SUPABASE |
+| Anonymous surface | anon can SELECT only: categories, customer_products, product_images, combos, delivery slots, checkout settings. anon executes only 2 SECURITY DEFINER functions (`new_catalog_price`, `new_get_delivery_slots`: public catalog reads). | VERIFIED AGAINST LIVE SUPABASE |
+| SECURITY DEFINER functions | 167 total, **all with fixed `search_path`**. 100 callable by `authenticated`; all but 3 reference the caller (`auth.uid()` / role helpers). The 3: two public catalog readers and `new_manufacturer_set_stock`, a deliberate stub that only raises an error. 0 granted to PUBLIC. | VERIFIED AGAINST LIVE SUPABASE |
+| Table privileges | **Finding F1:** anon holds TRUNCATE on 53 tables and REFERENCES/TRIGGER on 54; authenticated holds TRUNCATE on 53 and REFERENCES/TRIGGER on 65 (Supabase default grants). TRUNCATE ignores RLS; PostgREST does not expose it. Proven in the shadow DB that with these grants a client role CAN truncate (e.g. `customer_wishlist`). Fix proposed: `new_stage5_03_revoke_dangerous_table_privileges.sql`. | TESTED IN SHADOW DATABASE · PENDING USER APPROVAL |
+| RLS performance | 22 policies re-evaluated `auth.uid()` per row. Fix proposed: `new_stage5_02_rls_initplan.sql` (only `auth.uid()` → `(select auth.uid())`). 184-check behavioural fingerprint (8 personas × 20 tables + write paths) is **identical before and after**; policy inventory identical. | TESTED IN SHADOW DATABASE · PENDING USER APPROVAL |
+| Foreign keys / indexes | 0 tables without a primary key; 0 invalid constraints; 235 CHECK constraints; the 59 unindexed FKs are now indexed (applied earlier, live-verified). 16 unused indexes reported on empty tables: leave until traffic exists. 4 "multiple permissive policies" warnings: cosmetic, behaviour-preserving merge not attempted. | VERIFIED AGAINST LIVE SUPABASE |
+| Cascading deletes | 41 FKs cascade. Child rows of a deleted **user** are removed, including `manufacturer_audit_logs` / `supplier_audit_logs` (audit rows vanish if an auth user is hard-deleted). **Finding F2:** prefer deactivating users; do not hard-delete auth users. Product deletion cascades to mapping/inventory/images: products must not be deleted. No change proposed (needs a policy decision). | REVIEWED |
+| Storage | 6 of 7 buckets private; `product-images` is public by design. | VERIFIED AGAINST LIVE SUPABASE |
+| RLS not FORCEd on 86 tables | Table owner/service role bypass RLS by design; clients are not owners. No action. | REVIEWED |
+| Edge Function auth | 11 of 12 authenticate the caller (JWT); `new-razorpay-webhook` authenticates by HMAC. Live `verify_jwt` is true for all but the webhook. CORS is `*` with bearer-token auth (no cookies): acceptable now, tighten with an origin allowlist before launch (**F3**, not changed). | REVIEWED |
+| Secrets | No secrets in tracked files or frontend; workflows reference only `SUPABASE_ACCESS_TOKEN` and the public anon key. | VERIFIED LOCALLY |
+
+## 2. Leaked-password protection (dashboard only — not changed)
+1. Supabase Dashboard → project `evinazsokefuaxxgrmob` → **Authentication → Sign In / Providers → Email** (or *Attack Protection*, wording varies).
+2. Turn on **Prevent use of leaked passwords** (HaveIBeenPwned check). Also set a minimum password length of at least 8 and require mixed characters if offered.
+3. Verify: sign up a test user with a known-breached password such as `Password123!`; it must be rejected. Existing users are not re-checked until they change their password.
+4. Re-run the security advisor; the `auth_leaked_password_protection` warning should clear. (May need the Pro plan.)
+
+## 3. Backup and recovery instructions (dashboard only — not changed)
+**Confirm**: Dashboard → Database → **Backups**: daily backups listed with recent dates (retention depends on plan). **PITR**: Database → Backups → *Point in Time* (paid add-on; enable it before real orders are taken).
+**Before every production migration**: note the time (UTC), take/confirm a restore point, apply the migration, run the smoke checks in `new_DEPLOYMENT_RUNBOOK.md`.
+**Recovery drill (do once, in a scratch project, never over production):**
+1. Restore the latest backup or a PITR timestamp into a **new** project (Dashboard → Backups → Restore, or "Restore to a new project").
+2. Run: `select count(*) from customer_products;` (expect 56), `select count(*) from new_recipe_templates;` (56), row counts of `customer_orders`, `auth.users`.
+3. Run the read-only checks from this audit (RLS enabled on all tables, FK indexes present) and `new_admin_product_readiness()` as a Super Admin.
+4. Record the time taken (RTO) and data loss window (RPO) in the runbook.
+**If production data is corrupted**: stop writes (disable the affected Edge Function by redeploying a 503 stub), identify the last good time from `new_order_status_history` / audit logs, restore to a new project at that time, export only the affected tables, and re-import with a reviewed script. Do not restore over production without your explicit approval.
+**Edge Functions and code** are in git; **secrets** are not and must be re-entered from your password manager after a project rebuild.
+
+## 4. Items needing approval (nothing applied)
+- `new_stage5_02_rls_initplan.sql` (22 policies, behaviour proven identical)
+- `new_stage5_03_revoke_dangerous_table_privileges.sql` (F1)
+- Decide on F2 (user hard-delete policy) and F3 (CORS allowlist).
