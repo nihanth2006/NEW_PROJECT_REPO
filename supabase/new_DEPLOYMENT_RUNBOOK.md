@@ -22,7 +22,7 @@ Note: live `new-customer-orders` runs an `index.js` entrypoint; the repo has `in
 Applied live (54 versions, last = `new_stage5_04_revoke_view_privileges`): phase1 ×6, customer ×11, mfg ×11, recipe_master ×16, security_01,
 mapping_01, recipe_workflow_01, stage1_01, stage2_01, stage3_01.
 Applied live after approval: `new_stage5_01_fk_indexes.sql` (59 indexes; live check: 0 unindexed FKs, 0 invalid indexes).
-Pending: none; proposed only: `MAINTAIN` revoke (F4); the AMOUNT_MISMATCH audit-row fix (payment work, deferred).
+Pending: `new_stage5_05_revoke_maintain_privilege.sql` (F4; prepared, untested on Postgres 17, needs approval); the AMOUNT_MISMATCH audit-row fix (payment work, deferred).
 (insert is rolled back by the RAISE in `new_mark_order_paid`).
 
 ## 4. Rollback

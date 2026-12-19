@@ -43,5 +43,5 @@ Method: read-only SQL against live project `evinazsokefuaxxgrmob` + shadow datab
 Observation: view `new_recipe_coverage` returns 56 rows to every authenticated role (unchanged, pre-existing); review whether a customer should see recipe-coverage counts.
 
 ## 6. Items still needing approval
-- Revoke `MAINTAIN` from client roles (F4)
+- Apply `new_stage5_05_revoke_maintain_privilege.sql` (F4). PREPARED, NOT APPLIED. Caveat: it has not been executed anywhere, because the local shadow database is Postgres 16 and `MAINTAIN` exists only from Postgres 17 (a Postgres 17 test binary could not be set up in this environment). Live baseline (read-only, 2026-12-19): 119 MAINTAIN grants to anon/authenticated across 90 public relations, 0 TRUNCATE/REFERENCES/TRIGGER, authenticated SELECT on the 4 views = 4, anon SELECT on 7 relations. After applying, run `tests/new_stage5_05_privilege_tests.sql` on live: expect 0 / 0 / 4 / 7. Safest path: try it first on a Supabase branch or a Postgres 17 copy.
 - Decide on F2 (user hard-delete policy) and F3 (CORS allowlist).
