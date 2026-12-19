@@ -108,6 +108,13 @@ export default function NewRecipeManagementScreen() {
           />
         </View>
 
+        <Button
+          title="Browse recipe template library (56 reference templates)"
+          compact
+          variant="secondary"
+          onPress={() => router.push('/manufacturer/newRecipeTemplates' as any)}
+        />
+
         {/* Search & Filter Bar */}
         <View style={[styles.searchBox, WebGlassStyle.card(18)]}>
           <FrostedBackdrop intensity={20} />
