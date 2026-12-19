@@ -57,3 +57,14 @@ Deliveries/preservation schema; analytics design; backup/PITR unverified; leaked
 - HTTP calls that would persist data (a successful godown update, a successful ACCEPT) were not made, to avoid permanent live test records. All supplier and procurement tables were empty before and after; a hash of every public table's row count was identical.
 - Function logs: only cold-start "booted" lines, no errors.
 - Rollback: new-procurement v1 source is in git history (commit before 8804fb8); new-supplier-hub can be deleted.
+
+## Post-deployment validation through the deployed HTTP endpoints (2026-12-19)
+Fixtures were named TEST-E2E-*, created by the test accounts through the deployed functions, and removed by explicit id afterwards. All supplier/procurement tables were empty before, so no genuine record existed to modify.
+Result: 36/36 passed.
+- update_godown by the owning supplier: 200, new values persisted (list_godowns), listing address fields synced; customer / attacker / unapproved supplier / manufacturer: 403, godown unchanged.
+- Manufacturer submit_requirement (4 requirements): 200 pending, reserves nothing.
+- ACCEPT/DECLINE are supplier actions (the database rejects a manufacturer with "Only the supplier can respond"). Customer, attacker, unapproved supplier and manufacturer: 403 through both new-procurement and new-supplier-hub, no state change.
+- Supplier ACCEPT 40 kg: reserved 40 / available 60. Repeated ACCEPT: 409/400 "already confirmed", stock unchanged. DECLINE 20 kg: stock unchanged.
+- Over-reservation: ACCEPT 80 kg with 60 available -> 409 INSUFFICIENT_STOCK; 500 kg -> 409; both stay pending. Exact-fit 60 kg succeeds (100/0, status Reserved); a further 1 kg -> 409. Reserved never exceeds total.
+- Cleanup: deleted 1 godown, 1 listing, 6 requirements, 3 stock logs, 9 notifications (all TEST-E2E-CHILLI). Afterwards the row-count hash of all 81 public tables, notification ids, supplier_profiles, manufacturer_profiles, new_product_inventory and both audit-log tables were identical to the pre-test baseline.
+- Note: the update_godown response reports ingredientsCount 0 (counts are only computed by list_godowns); cosmetic.
