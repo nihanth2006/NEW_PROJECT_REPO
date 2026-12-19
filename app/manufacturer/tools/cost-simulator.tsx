@@ -20,10 +20,8 @@ import { Button } from '@/components/common/Button';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { SectionTitle } from '@/components/common/SectionTitle';
 import { FilterChips } from '@/components/common/FilterChips';
-import { newBatchService } from '@/services/newBatchService';
 import {
   SingleFlightBatchGuard,
-  buildBatchDetailsRoute,
   buildConfirmedSimulatorBatchPayload,
   validateSimulatorBatchConfirmation,
   type ConfirmedSimulatorBatchPayload,
@@ -72,7 +70,6 @@ export default function CostSimulatorScreen() {
   const customerUser = useAppStore((s) => s.customerUser);
   const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
   const manufacturerProducts = useAppStore((s) => s.manufacturerProducts);
-  const createProductionBatch = useAppStore((s) => s.createProductionBatch);
   const batchGuardRef = useRef(
     new SingleFlightBatchGuard<{ payload: ConfirmedSimulatorBatchPayload; batchId: string; persistedToSupabase: boolean }>()
   );
@@ -307,93 +304,28 @@ export default function CostSimulatorScreen() {
     setSubmittingBatch(true);
 
     try {
-      const guardResult = await batchGuardRef.current.runOnce(async () => {
-        const payload = buildConfirmedSimulatorBatchPayload(validationInput);
-
-        // 1. Create production batch in store & sync to production_batches
-        createProductionBatch(
-          payload.productName,
-          payload.recipeVersion,
-          payload.targetKg,
-          payload.verifiedBy,
-          {
-            id: payload.batchId,
-            productId: payload.productId,
-            recipeId: payload.recipeId,
-            productionLocation: payload.manufacturingLocation,
-            productionNotes: payload.approvalNotes,
-            lotsUsed: payload.ingredientSnapshot.map((ing, idx) => ({
-              ingredient: ing.name,
-              lotId: `COST-LOT-${idx + 1}`,
-              quantityLabel: `${ing.quantity} ${ing.unit}`,
-            })),
-            packagingPlan: {
-              packagingType: 'Glass Jar',
-              jarMaterial: 'Food-grade Amber/Clear Glass',
-              jarSize: `${payload.packageGrams} g`,
-              plannedJars: payload.finishedJars,
-              packagingMaterialLot: 'PKG-SIM-01',
-              labelVersion: payload.recipeVersion,
-              batchCode: payload.batchId,
-              storageInstructions: 'Cool dry ambient storage',
-              plannedDate: new Date().toISOString().slice(0, 10),
-            },
-          }
-        );
-
-        // 2. Save immutable verified snapshot to Supabase new_production_batches
-        const batchSaveRes = await newBatchService.saveBatchSnapshot({
-          batchId: payload.batchId,
-          productId: payload.productId,
-          pickleName: payload.productName,
-          recipeId: payload.recipeId,
-          recipeVersion: payload.recipeVersion,
-          ingredientSnapshot: payload.ingredientSnapshot,
-          verifiedBy: payload.verifiedBy,
-          targetKg: payload.targetKg,
-          packageGrams: payload.packageGrams,
-          finishedJars: payload.finishedJars,
-          manufacturingLocation: payload.manufacturingLocation,
-          totalProductionCost: payload.totalProductionCost,
-          costPerJar: payload.costPerJar,
-          selectedMarginPct: payload.selectedMarginPct,
-          recommendedSellingPricePerJar: payload.recommendedSellingPricePerJar,
-          approvalNotes: payload.approvalNotes,
-          expenses: payload.expenses,
+      // A batch is not created here. Starting a batch is done on the recipe verification
+      // screen (new_start_production), which checks the approved recipe and consumes raw
+      // stock once through the ledger. This step only records the approved selling price.
+      const mfgProduct = manufacturerProducts.find((p) => p.id === selectedProductId);
+      if (mfgProduct) {
+        await useAppStore.getState().upsertManufacturerProduct({
+          id: mfgProduct.id,
+          name: mfgProduct.name,
+          category: mfgProduct.category,
+          packagingSizes: mfgProduct.packagingSizes,
+          shelfLife: mfgProduct.shelfLife,
+          sellingPrice: Math.round(recommendedSellingPricePerJar),
+          isActive: mfgProduct.isActive,
+          imageUrl: mfgProduct.imageUrl,
         });
-
-        // 3. Update product selling price in store / Supabase
-        const mfgProduct = manufacturerProducts.find((p) => p.id === selectedProductId);
-        if (mfgProduct) {
-          await useAppStore.getState().upsertManufacturerProduct({
-            id: mfgProduct.id,
-            name: mfgProduct.name,
-            category: mfgProduct.category,
-            packagingSizes: mfgProduct.packagingSizes,
-            shelfLife: mfgProduct.shelfLife,
-            sellingPrice: Math.round(recommendedSellingPricePerJar),
-            isActive: mfgProduct.isActive,
-            imageUrl: mfgProduct.imageUrl,
-          });
-        }
-
-        return {
-          payload,
-          batchId: payload.batchId,
-          persistedToSupabase: Boolean(batchSaveRes.persistedToSupabase),
-        };
-      });
-
-      if (guardResult.status === 'skipped_in_flight' || !guardResult.result) {
-        return;
       }
 
-      const { payload, persistedToSupabase } = guardResult.result;
       showToast(
-        `Batch ${payload.batchId} created & price updated to ${formatINR(recommendedSellingPricePerJar)}`
+        `Selling price updated to ${formatINR(recommendedSellingPricePerJar)}. Start the batch from Recipe verification.`
       );
       setShowApprovalModal(false);
-      router.push(buildBatchDetailsRoute(payload, persistedToSupabase) as any);
+      router.push('/manufacturer/newBatchRecipeVerification' as any);
     } catch (e: any) {
       showToast(e?.message ?? 'Failed to generate batch and update price');
     } finally {
@@ -680,7 +612,7 @@ export default function CostSimulatorScreen() {
         <View style={styles.actionCard}>
           <FrostedBackdrop variant="elevated" intensity={26} />
           <View style={{ gap: 4 }}>
-            <Text style={styles.actTitle}>{t('manufacturer.createBatch.confirmStartBtn')}</Text>
+            <Text style={styles.actTitle}>Approve selling price</Text>
             <Text style={styles.actSub}>
               {formatINR(currentProductPrice)} → {formatINR(recommendedSellingPricePerJar)} ({priceChangePct >= 0 ? '+' : ''}{priceChangePct.toFixed(1)}%)
             </Text>
@@ -786,7 +718,7 @@ export default function CostSimulatorScreen() {
         <Pressable style={styles.backdrop} onPress={() => setShowApprovalModal(false)}>
           <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
             <FrostedBackdrop variant="elevated" intensity={38} />
-            <Text style={styles.modalTitle}>{t('manufacturer.createBatch.confirmStartBtn')}</Text>
+            <Text style={styles.modalTitle}>Approve selling price</Text>
             <Text style={styles.modalSub}>{t('manufacturer.tools.costSimSub')}</Text>
 
             <View style={styles.approvalInfoBox}>
@@ -823,7 +755,7 @@ export default function CostSimulatorScreen() {
             />
 
             <Button
-              title={submittingBatch ? t('manufacturer.createBatch.creatingBtn') : t('manufacturer.createBatch.confirmStartBtn')}
+              title={submittingBatch ? 'Saving…' : 'Save price and open recipe verification'}
               loading={submittingBatch}
               disabled={submittingBatch}
               fullWidth
