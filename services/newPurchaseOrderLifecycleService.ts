@@ -32,56 +32,54 @@ export const newPurchaseOrderLifecycleService = {
 
       // 1. Fetch Purchase Order strictly scoped to participant
       const { data: poRow, error: poErr } = await supabase
-        .from('purchase_orders')
+        .from('new_purchase_orders')
         .select('*')
         .eq('id', poId)
         .maybeSingle();
 
       if (poErr || !poRow) return null;
       if (
-        String(poRow.manufacturer_id) !== callerId &&
-        String(poRow.supplier_user_id ?? '') !== callerId &&
-        String(poRow.fpo_id ?? '') !== callerId
+        String(poRow.manufacturer_user_id) !== callerId &&
+        String(poRow.supplier_user_id ?? '') !== callerId
       ) {
         return null;
       }
 
-      const ingredientName = String(poRow.ingredient_name ?? poRow.raw_material ?? 'Raw Material');
-      const orderedQty = Number(poRow.accepted_quantity_ordered ?? poRow.quantity_ordered ?? poRow.quantity ?? 0);
-      const poReceivedQty = Number(poRow.quantity_received ?? poRow.received_quantity ?? 0);
-      const poAcceptedQty = Number(poRow.quantity_accepted ?? poRow.accepted_quantity ?? 0);
-      const poRejectedQty = Number(poRow.quantity_rejected ?? poRow.rejected_quantity ?? 0);
+      const ingredientName = String(poRow.material_name ?? 'Raw Material');
+      const orderedQty = Number(poRow.quantity ?? 0);
+      const poReceivedQty = Number(poRow.received_quantity ?? 0);
+      const poAcceptedQty = Number(poRow.accepted_quantity ?? 0);
+      const poRejectedQty = Number(poRow.rejected_quantity ?? 0);
 
       const po: any = {
         id: poRow.id,
-        ownerId: poRow.manufacturer_id,
-        fpoId: poRow.supplier_user_id ?? poRow.fpo_id,
-        fpoName: poRow.fpo_name || 'Verified Supplier',
-        requestId: poRow.request_id || poRow.source_requirement_id,
-        ingredientId: poRow.ingredient_id,
+        ownerId: poRow.manufacturer_user_id,
+        fpoId: poRow.supplier_user_id,
+        fpoName: poRow.supplier_name || 'Verified Supplier',
+        requestId: poRow.requirement_id ?? undefined,
         manufacturerName: poRow.manufacturer_name || 'Manufacturer Partner',
-        address: poRow.delivery_address || 'Plant Warehouse',
+        address: poRow.delivery_location || 'Plant Warehouse',
         createdDate: poRow.created_at ? poRow.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
-        deliveryBy: poRow.expected_delivery_date || poRow.delivery_by || '',
+        deliveryBy: poRow.expected_delivery_date || '',
         ingredientName,
         grade: poRow.quality_grade || 'Grade A',
-        lotId: poRow.lot_id || '',
+        lotId: poRow.po_number || '',
         quantityKg: orderedQty,
         unit: poRow.unit || 'kg',
-        pricePerKg: Number(poRow.agreed_price_per_unit ?? poRow.price_per_unit ?? 0),
-        deliveryCharge: Number(poRow.delivery_charge ?? 0),
-        totalValue: Number(poRow.total_value ?? 0),
+        pricePerKg: Number(poRow.price_per_unit ?? 0),
+        deliveryCharge: 0,
+        totalValue: Number(poRow.total_amount ?? 0),
         paymentTerms: poRow.payment_terms || 'Net 30',
         status: poRow.status,
         image: '',
         receivedQuantity: poReceivedQty,
         acceptedQuantity: poAcceptedQty,
         rejectedQuantity: poRejectedQty,
-        materialReceivingStatus: poRow.material_receiving_status ?? poRow.status ?? 'Awaiting Inspection',
-        storageLocation: poRow.storage_location ?? 'Main Raw Material Store',
-        supplierLotNumber: poRow.supplier_lot_number ?? undefined,
-        expiryDate: poRow.expiry_date ?? undefined,
-        receivedBy: poRow.received_by ?? undefined,
+        materialReceivingStatus: poRow.status ?? 'Awaiting Inspection',
+        storageLocation: 'Main Raw Material Store',
+        supplierLotNumber: undefined,
+        expiryDate: undefined,
+        receivedBy: undefined,
       };
 
       // 2. Fetch linked requirement if request_id exists
@@ -114,9 +112,9 @@ export const newPurchaseOrderLifecycleService = {
 
       // 4. Fetch Raw Material Inventory Lots scoped strictly to owner
       const { data: invLots } = await supabase
-        .from('manufacturer_inventory_lots')
+        .from('new_raw_material_lots')
         .select('*')
-        .eq('owner_id', po.ownerId)
+        .eq('manufacturer_user_id', po.ownerId)
         .ilike('material_name', ingredientName);
 
       const inventoryLotList = invLots ?? [];
@@ -124,32 +122,26 @@ export const newPurchaseOrderLifecycleService = {
 
       // 5. Fetch Production Batches & Preservation scoped strictly to owner_id
       const [batchesRes, presRes, finLotsRes] = await Promise.all([
-        supabase.from('production_batches').select('*').eq('owner_id', po.ownerId),
-        supabase.from('new_preservation_records').select('*').eq('manufacturer_id', po.ownerId),
-        supabase.from('finished_inventory_lots').select('*').eq('owner_id', po.ownerId),
+        supabase.from('new_production_batches').select('*').eq('manufacturer_user_id', po.ownerId),
+        supabase.from('new_batch_preservation').select('*').eq('manufacturer_user_id', po.ownerId),
+        supabase.from('new_finished_batch_stock').select('*').eq('manufacturer_user_id', po.ownerId),
       ]);
 
       const batchList = batchesRes.data ?? [];
       const presList = presRes.data ?? [];
       const finishedLotList = finLotsRes.data ?? [];
 
-      const matchingBatch = batchList.find((b: any) => {
-        const allocs = Array.isArray(b.allocations) ? b.allocations : [];
-        return (
-          allocs.some((a: any) =>
-            String(a.materialName || a.ingredientName || '').toLowerCase().includes(ingredientName.toLowerCase())
-          ) ||
-          String(b.product_name || '').toLowerCase().includes(ingredientName.toLowerCase())
-        );
-      });
+      // The new_* batch tables have no link to the purchase order, so a batch is
+      // matched to this material only by product name (no allocation table exists).
+      const matchingBatch = batchList.find((b: any) =>
+        String(b.product_name || '').toLowerCase().includes(ingredientName.toLowerCase())
+      );
       const matchingPres = matchingBatch
         ? presList.find((p: any) => String(p.batch_id) === String(matchingBatch.id))
-        : presList[0];
+        : undefined;
       const matchingFinished = matchingBatch
         ? finishedLotList.find((f: any) => String(f.batch_id) === String(matchingBatch.id))
-        : finishedLotList.find((f: any) =>
-            String(f.product_name || '').toLowerCase().includes(ingredientName.toLowerCase())
-          );
+        : undefined;
 
       const poStatusUpper = String(po.status || '').toUpperCase();
       const dispatchedDone = ['DISPATCHED', 'IN_TRANSIT', 'DELIVERED', 'PARTIALLY_RECEIVED', 'RECEIVED', 'COMPLETED'].includes(poStatusUpper);
@@ -198,7 +190,7 @@ export const newPurchaseOrderLifecycleService = {
             : 'Requires accepted material inspection receipt before posting to inventory.',
           status: hasAcceptedInventory ? 'COMPLETED' : 'PENDING',
           quantityLabel: `${totalAccepted} ${po.unit} Available`,
-          referenceId: inventoryLotList[0]?.lot_id || 'LEDGER-PENDING',
+          referenceId: inventoryLotList[0]?.lot_code || 'LEDGER-PENDING',
           actionLabel: 'View Raw Inventory',
           actionRoute: '/manufacturer/newRawMaterialInventory',
         },
@@ -220,11 +212,13 @@ export const newPurchaseOrderLifecycleService = {
             ? `Production batch ${matchingBatch.id} (${matchingBatch.status}).`
             : 'Verify recipe ingredients against stock and initiate production batch.',
           status: matchingBatch
-            ? matchingBatch.status === 'Production Completed'
+            ? matchingBatch.status === 'QC_APPROVED'
               ? 'COMPLETED'
               : 'IN_PROGRESS'
             : 'PENDING',
-          quantityLabel: matchingBatch ? `Batch Qty: ${matchingBatch.actual_kg || matchingBatch.target_kg} kg` : 'Verification Gate',
+          quantityLabel: matchingBatch
+            ? `Batch Qty: ${matchingBatch.produced_kg || matchingBatch.planned_output_kg} kg`
+            : 'Verification Gate',
           timestamp: matchingBatch?.created_at?.slice(0, 10),
           referenceId: matchingBatch?.id,
           actionLabel: 'Production Batches',
@@ -234,14 +228,14 @@ export const newPurchaseOrderLifecycleService = {
           id: 'preservation',
           title: '6. Preservation & Maturation',
           description: matchingPres
-            ? `Maturation status: ${matchingPres.maturation_status} at ${matchingPres.storage_location}.`
+            ? `Preservation status: ${matchingPres.status}.`
             : 'Awaiting completed production batch transfer to maturation.',
           status: matchingPres
-            ? matchingPres.maturation_status === 'Ready for Quality Check' || matchingPres.maturation_status === 'Completed'
+            ? matchingPres.status === 'MATURATION_COMPLETE'
               ? 'COMPLETED'
               : 'IN_PROGRESS'
             : 'PENDING',
-          quantityLabel: matchingPres ? `${matchingPres.actual_quantity_kg} kg curing` : 'Traditional Maturation',
+          quantityLabel: matchingPres ? 'Maturation in progress' : 'Traditional Maturation',
           referenceId: matchingPres?.id,
           actionLabel: 'View Preservation',
           actionRoute: '/manufacturer/newPreservationManagement',
@@ -250,10 +244,10 @@ export const newPurchaseOrderLifecycleService = {
           id: 'qa_finished',
           title: '7. Quality Check & Finished Stock',
           description: matchingFinished
-            ? `Quality inspection passed. Lot ${matchingFinished.lot_code} released to finished stock.`
+            ? `Quality inspection passed. Batch ${matchingFinished.batch_code} is in finished stock.`
             : 'Pending QA maturation inspection and approval.',
           status: matchingFinished ? 'COMPLETED' : 'PENDING',
-          quantityLabel: matchingFinished ? `${matchingFinished.accepted_jars} jars approved` : 'Awaiting QA',
+          quantityLabel: matchingFinished ? `${matchingFinished.jars_total} jars approved` : 'Awaiting QA',
           referenceId: matchingFinished?.id,
           actionLabel: 'Quality & Finished Stock',
           actionRoute: '/manufacturer/newQualityFinishedStock',
@@ -261,10 +255,9 @@ export const newPurchaseOrderLifecycleService = {
         {
           id: 'customer_stock',
           title: '8. Customer Explore Stock Update',
-          description: matchingFinished?.published_to_shop
-            ? 'Customer marketplace catalog updated with released saleable stock.'
-            : 'Pending finished goods release to Customer Explore.',
-          status: matchingFinished?.published_to_shop ? 'COMPLETED' : 'PENDING',
+          // The new_* schema does not record shop publication, so this stage stays PENDING until it does.
+          description: 'Shop publication status is not tracked by the current backend.',
+          status: 'PENDING',
           quantityLabel: 'Live Customer Shop',
           actionLabel: 'Customer Explore Stock',
           actionRoute: '/manufacturer/newCustomerExploreStock',

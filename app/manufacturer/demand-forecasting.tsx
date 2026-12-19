@@ -10,7 +10,8 @@ import {
 import { useRouter, useFocusEffect } from 'expo-router';
 import { supabase } from '@/lib/supabase';
 import { newMfgBackend } from '@/services/newMfgBackendService';
-import type { NotebookDigitizationRecord } from '@/types';
+import type { NotebookDigitizationRecord, SupplierOrder } from '@/types';
+import { loadManufacturerIncomingSupplierOrders } from '@/services/newManufacturerIncomingPoService';
 import { Ionicons } from '@expo/vector-icons';
 import { Burgundy, Fonts, Radii, StatusTone, WebGlassStyle } from '@/constants/theme';
 import { BurgundyCanvas } from '@/components/common/BurgundyCanvas';
@@ -85,7 +86,15 @@ export default function ManufacturerDemandForecastingScreen() {
   const finishedGoods = useAppStore((s) => s.finishedGoods);
   const finishedInventoryLots = useAppStore((s) => s.finishedInventoryLots);
   const batches = useAppStore((s) => s.batches);
-  const supplierOrders = useAppStore((s) => s.supplierOrders);
+  // Incoming supplier purchase orders come from new_purchase_orders, not the mock store.
+  const [supplierOrders, setSupplierOrders] = useState<SupplierOrder[]>([]);
+  useFocusEffect(
+    useCallback(() => {
+      loadManufacturerIncomingSupplierOrders()
+        .then((orders) => setSupplierOrders(orders))
+        .catch((e: any) => setLoadError(e?.message ?? 'Could not load incoming supplier orders'));
+    }, [])
+  );
   const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
 
   const prefillBatchDraftFromForecast = useAppStore(
