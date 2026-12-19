@@ -67,14 +67,14 @@ begin
   begin perform new_admin_assign_product('prod-avakaya', m4, '', ''); perform pg_temp.t_ok('reassign needs a reason', false);
   exception when others then perform pg_temp.t_ok('reassign needs a reason', sqlerrm like 'A reason is required%', sqlerrm); end;
   perform pg_temp.t_service();
-  insert into new_product_inventory (product_id, size_label, manufacturer_id, available_jars, reserved_jars) values ('prod-avakaya', '500 g', m2, 5, 0);
+  insert into new_product_inventory (product_id, size_label, manufacturer_id, available_jars, reserved_jars) values ('prod-avakaya', 'TEST-FIXTURE-500g', m2, 5, 0);
   perform pg_temp.t_as('7');
   begin perform new_admin_assign_product('prod-avakaya', m4, '', 'capacity move'); perform pg_temp.t_ok('reassign blocked while finished stock exists', false);
   exception when others then perform pg_temp.t_ok('reassign blocked while finished stock exists', sqlerrm like 'Cannot reassign%', sqlerrm); end;
   begin perform new_admin_unassign_product('prod-avakaya', 'cleanup'); perform pg_temp.t_ok('remove blocked while finished stock exists', false);
   exception when others then perform pg_temp.t_ok('remove blocked while finished stock exists', sqlerrm like 'Cannot remove%', sqlerrm); end;
   perform pg_temp.t_service();
-  delete from new_product_inventory where product_id = 'prod-avakaya';
+  delete from new_product_inventory where product_id = 'prod-avakaya' and size_label = 'TEST-FIXTURE-500g';
   perform pg_temp.t_as('7');
   r := new_admin_assign_product('prod-avakaya', m4, 'moved', 'capacity move');
   perform pg_temp.t_ok('reassign succeeds once clear', (select manufacturer_id = m4 from new_product_manufacturer_map where product_id = 'prod-avakaya'));
