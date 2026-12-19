@@ -1,8 +1,8 @@
 -- PicklePro Stage 5 — finding F4: revoke the MAINTAIN privilege (Postgres 17: VACUUM, ANALYZE, REINDEX, CLUSTER, REFRESH MATERIALIZED VIEW,
 -- LOCK TABLE) from the client roles anon and authenticated on every relation in schema public.
--- STATUS: PROPOSED. NOT applied to live Supabase. NOT executed anywhere yet: the shadow database is Postgres 16, which has no MAINTAIN
--- privilege (the keyword is a syntax error there), so this has only been reviewed, not run. Run it first on a Postgres 17 copy/branch,
--- or apply after approval and verify with new_stage5_05_privilege_tests.sql (read-only) on live.
+-- STATUS: PROPOSED. NOT applied to live Supabase (awaiting explicit approval). EXECUTED OK on a temporary PostgreSQL 17.12 Supabase project
+-- (reduced skeleton of the 90 live relations with live-identical grants): 119 MAINTAIN grants removed, nothing else changed.
+-- After approval, verify on live with new_stage5_05_privilege_tests.sql (read-only).
 -- Live evidence (2026-12-19): anon holds MAINTAIN on 50 tables + 4 views; authenticated on 61 tables + 4 views. None of these commands is
 -- reachable through PostgREST, so this is defence in depth. Clients never need it: maintenance is done by the platform/owner.
 -- Scope: only the MAINTAIN privilege, only anon and authenticated, only relations in schema public (tables, partitioned tables, views,
