@@ -1,12 +1,13 @@
 import React, { useCallback, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { Image, Pressable, View } from 'react-native';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
 import { OpsCard, OpsChips, OpsCode, OpsError, OpsH, OpsMuted, OpsRow, OpsScreen, OpsTitle, dateTime, opsStyles } from '@/components/common/newSupplierOpsUi';
 import { useAppStore } from '@/store/useAppStore';
-import { newSupplierOpsService, type GodownInventoryRow } from '@/services/newSupplierOpsService';
+import { GODOWN_PHOTO_LIMIT, newSupplierOpsService, type GodownInventoryRow } from '@/services/newSupplierOpsService';
+import { newSupplierHubService } from '@/services/newSupplierHubService';
 import { validateTransferInput } from '@/services/newSupplierOpsRules';
 
 type Tab = 'STOCK' | 'LEDGER' | 'DETAILS';
@@ -54,6 +55,26 @@ export default function NewGodownDetail() {
     setBusy(false);
     if (!r.ok) { showToast(r.error); return; }
     showToast('Stock transferred.'); setXfer(null); await load();
+  };
+
+  const photoPaths: string[] = Array.isArray(g.photo_paths) ? g.photo_paths.filter((x: unknown) => typeof x === 'string') : [];
+  const savePhotos = async (next: string[]) => {
+    setBusy(true);
+    const r = await newSupplierOpsService.updateGodownProfile(g.id, { name: g.godown_name, address: g.address, city: g.city, state: g.state,
+      postalCode: g.postal_code, contactPerson: g.contact_person ?? '', contactNumber: g.contact_number ?? '', capacityKg: null,
+      godownType: g.godown_type ?? '', registrationDetails: g.registration_details ?? '', photoPaths: next });
+    setBusy(false);
+    if (!r.ok) showToast(r.error); else await load();
+  };
+  const addPhoto = async () => {
+    if (photoPaths.length >= GODOWN_PHOTO_LIMIT) { showToast(`Up to ${GODOWN_PHOTO_LIMIT} godown photos are allowed.`); return; }
+    setBusy(true);
+    const up = await newSupplierHubService.pickAndUploadIngredientImage();
+    setBusy(false);
+    if (up.cancelled) return;
+    if (up.error || !up.image) { showToast(up.error || 'Photo upload failed.'); return; }
+    await savePhotos([...photoPaths, up.image.path]);
+    showToast('Godown photo added.');
   };
 
   const save = async () => {
@@ -135,6 +156,20 @@ export default function NewGodownDetail() {
           <Input label="Godown type" value={form.type} onChangeText={(v) => setForm({ ...form, type: v })} />
           <Input label="Registration details" value={form.reg} multiline onChangeText={(v) => setForm({ ...form, reg: v })} />
           <Button title="Save godown" loading={busy} onPress={save} />
+          <OpsCode>Godown photos</OpsCode>
+          {photoPaths.length === 0 ? <OpsMuted>No godown photos yet. Approved manufacturers can see photos of active godowns.</OpsMuted> : null}
+          <View style={opsStyles.wrap}>
+            {photoPaths.map((pth) => {
+              const url = newSupplierOpsService.godownPhotoUrl(pth);
+              return (
+                <View key={pth} style={{ gap: 4 }}>
+                  {url ? <Image source={{ uri: url }} style={{ width: 96, height: 96, borderRadius: 10 }} accessibilityLabel="Godown photo" /> : <OpsMuted>Photo unavailable</OpsMuted>}
+                  <Button title="Remove" compact variant="secondary" disabled={busy} onPress={() => savePhotos(photoPaths.filter((x) => x !== pth))} />
+                </View>
+              );
+            })}
+          </View>
+          <Button title={`Add godown photo (${photoPaths.length}/${GODOWN_PHOTO_LIMIT})`} variant="secondary" loading={busy} onPress={addPhoto} />
           <OpsMuted>A godown that still holds stock cannot be deleted; transfer its stock first.</OpsMuted>
         </OpsCard>
       ) : null}

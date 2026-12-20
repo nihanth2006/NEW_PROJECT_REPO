@@ -156,3 +156,11 @@ export function ratePct(part: number, whole: number): number | null {
   if (!whole || whole <= 0) return null;
   return Math.round((part / whole) * 1000) / 10;
 }
+
+export const GODOWN_PHOTO_LIMIT = 6;
+const GODOWN_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** A godown photo path must sit in the signed-in supplier's own product-photos folder. */
+export function isOwnGodownPhotoPath(uid: string, path: unknown): boolean {
+  return typeof path === 'string' && GODOWN_UUID_RE.test(uid) && path.startsWith(`${uid}/product-photos/`)
+    && !path.includes('..') && path.length <= 300;
+}

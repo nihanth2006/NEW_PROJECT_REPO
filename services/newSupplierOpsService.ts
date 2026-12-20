@@ -3,6 +3,7 @@ import { pickLocalFile, uploadFpoMarketplaceMedia } from '@/lib/supabaseStorage'
 import { fpoMediaTarget } from '@/lib/newFpoMediaTargets';
 import type { PickedChatFile } from './newChatFilePicker';
 import type { ShipmentStage } from './newSupplierOpsRules';
+import { GODOWN_PHOTO_LIMIT, isOwnGodownPhotoPath } from './newSupplierOpsRules';
 
 // Supabase-only data layer for the supplier operations screens. Every read is RLS-scoped; every write is an RPC.
 // No mock data and no local fallback: when Supabase has no rows the screens show real empty states.
@@ -78,6 +79,7 @@ const fail = (error: string): { ok: false; error: string } => ({ ok: false, erro
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const NOT_FOUND_MSG = 'This record could not be found. Please open it from its list.';
 const isId = (v: unknown): v is string => typeof v === 'string' && UUID_RE.test(v);
+export { GODOWN_PHOTO_LIMIT, isOwnGodownPhotoPath };
 
 const n = (v: unknown) => Number(v ?? 0);
 
@@ -303,15 +305,30 @@ export const newSupplierOpsService = {
     return { ok: true, data: String(data) };
   },
 
-  async updateGodownProfile(id: string, g: { name: string; address: string; city: string; state: string; postalCode: string; contactPerson: string; contactNumber: string; capacityKg: number | null; godownType: string; registrationDetails: string }): Promise<Result<true>> {
+  async updateGodownProfile(id: string, g: { name: string; address: string; city: string; state: string; postalCode: string; contactPerson: string; contactNumber: string; capacityKg: number | null; godownType: string; registrationDetails: string; photoPaths?: string[] }): Promise<Result<true>> {
     if (!supabase) return fail('Backend is not configured.');
+    let photos: string[] | null = null;
+    if (g.photoPaths) {
+      const uid = await currentUserId();
+      if (!uid) return fail('Please sign in.');
+      const bad = g.photoPaths.find((pth) => !isOwnGodownPhotoPath(uid, pth));
+      if (bad) return fail('Godown photos must be uploaded from this account.');
+      if (g.photoPaths.length > GODOWN_PHOTO_LIMIT) return fail(`Up to ${GODOWN_PHOTO_LIMIT} godown photos are allowed.`);
+      photos = g.photoPaths;
+    }
     const { error } = await supabase.rpc('new_update_godown_and_sync_ingredients', {
       p_godown_id: id, p_godown_name: g.name, p_address: g.address, p_city: g.city, p_state: g.state, p_postal_code: g.postalCode,
       p_contact_person: g.contactPerson, p_contact_number: g.contactNumber, p_storage_capacity_kg: g.capacityKg,
-      p_godown_type: g.godownType, p_registration_details: g.registrationDetails, p_photo_paths: null,
+      p_godown_type: g.godownType, p_registration_details: g.registrationDetails, p_photo_paths: photos,
     });
     if (error) return fail(error.message);
     return { ok: true, data: true };
+  },
+
+  /** Public URL of a godown photo (stored with the approved-supplier photo upload in fpo-marketplace-media). */
+  godownPhotoUrl(path: string): string | null {
+    if (!supabase || !path) return null;
+    return supabase.storage.from(fpoMediaTarget('product-photos').bucket).getPublicUrl(path).data.publicUrl ?? null;
   },
 
   async getGodown(id: string): Promise<Result<any>> {

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SHIPMENT_STAGES,
+  isOwnGodownPhotoPath,
   canCancelShipment,
   classifySupplierOrder,
   computeInvoiceTotals,
@@ -114,5 +115,19 @@ describe('stock transfer and rates', () => {
     assert.equal(ratePct(1, 0), null);
     assert.equal(ratePct(1, 3), 33.3);
     assert.equal(ratePct(3, 3), 100);
+  });
+});
+
+describe('isOwnGodownPhotoPath', () => {
+  const uid = '11111111-0000-4000-8000-000000000003';
+  it('accepts photos in the supplier\'s own product-photos folder', () => {
+    assert.equal(isOwnGodownPhotoPath(uid, `${uid}/product-photos/1700000000-godown.jpg`), true);
+  });
+  it('rejects other suppliers, other folders, traversal and non-strings', () => {
+    assert.equal(isOwnGodownPhotoPath(uid, '11111111-0000-4000-8000-000000000006/product-photos/x.jpg'), false);
+    assert.equal(isOwnGodownPhotoPath(uid, `${uid}/quality-certificates/x.pdf`), false);
+    assert.equal(isOwnGodownPhotoPath(uid, `${uid}/product-photos/../../x.jpg`), false);
+    assert.equal(isOwnGodownPhotoPath(uid, null), false);
+    assert.equal(isOwnGodownPhotoPath('not-a-uuid', 'not-a-uuid/product-photos/x.jpg'), false);
   });
 });
