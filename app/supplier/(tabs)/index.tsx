@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +11,7 @@ import { Burgundy, Fonts } from '@/constants/theme';
 import { useAppStore } from '@/store/useAppStore';
 import { newSupplierOpsService } from '@/services/newSupplierOpsService';
 import { useRootBackProtection } from '@/services/newAuthSecurityGuard';
+import { subscribeSupplierChanges } from '@/services/newSupplierRealtimeService';
 
 type OverviewResult = Awaited<ReturnType<typeof newSupplierOpsService.homeOverview>>;
 type Overview = Extract<OverviewResult, { ok: true }>['data'];
@@ -41,6 +42,11 @@ export default function SupplierHomeScreen() {
     setLoading(false);
   }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Live overview: own purchase orders, offers, shipments, private requirements and notifications (RLS-filtered).
+  const supplierUserId = customerUser?.id;
+  useEffect(() => subscribeSupplierChanges(supplierUserId, () => {
+    void newSupplierOpsService.homeOverview().then((r) => { if (r.ok) { setOv(r.data); setError(null); } });
+  }, undefined, ['orders', 'offers', 'shipments', 'requirements', 'notifications']), [supplierUserId]);
 
   const org = supplierProfile?.orgName || customerUser?.fullName || 'Supplier';
   const status = String(supplierProfile?.verificationStatus ?? '');

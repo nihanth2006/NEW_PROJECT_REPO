@@ -29,6 +29,7 @@ export interface SupplierPo {
   acceptedQuantity: number;
   rejectedQuantity: number;
   supplierConfirmedAt: string | null;
+  cancelledReason: string | null;
   conversationId: string | null;
   quotationId: string | null;
   createdAt: string;
@@ -91,7 +92,7 @@ function mapPo(r: any): SupplierPo {
     paymentStatus: r.payment_status ?? '', status: r.status, expectedDeliveryDate: r.expected_delivery_date ?? null,
     deliveryLocation: r.delivery_location ?? '', dispatchReference: r.dispatch_reference ?? null,
     receivedQuantity: n(r.received_quantity), acceptedQuantity: n(r.accepted_quantity), rejectedQuantity: n(r.rejected_quantity),
-    supplierConfirmedAt: r.supplier_confirmed_at ?? null, conversationId: r.conversation_id ?? null,
+    supplierConfirmedAt: r.supplier_confirmed_at ?? null, cancelledReason: r.cancelled_reason ?? null, conversationId: r.conversation_id ?? null,
     quotationId: r.quotation_id ?? null, createdAt: r.created_at,
   };
 }
@@ -151,6 +152,17 @@ export const newSupplierOpsService = {
   async grantCredit(id: string, days: number, note = ''): Promise<Result<SupplierPo>> {
     if (!supabase) return fail('Backend is not configured.');
     const { data, error } = await supabase.rpc('new_po_grant_credit', { p_purchase_order_id: id, p_credit_days: days, p_note: note });
+    if (error) return fail(error.message);
+    return { ok: true, data: mapPo(data) };
+  },
+
+  /** Decline (cancel) a purchase order with a reason. The database allows this only before payment, or on credit
+   *  terms before anything is received, and records the reason in the order history. */
+  async declinePurchaseOrder(id: string, reason: string): Promise<Result<SupplierPo>> {
+    if (!supabase) return fail('Backend is not configured.');
+    const why = reason.trim();
+    if (why.length < 3) return fail('Enter a reason for declining (at least 3 characters).');
+    const { data, error } = await supabase.rpc('new_po_update_status', { p_purchase_order_id: id, p_status: 'CANCELLED', p_note: why.slice(0, 300), p_dispatch_reference: null });
     if (error) return fail(error.message);
     return { ok: true, data: mapPo(data) };
   },

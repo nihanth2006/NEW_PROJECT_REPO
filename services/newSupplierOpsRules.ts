@@ -101,6 +101,24 @@ export function validateNewShipmentQuantity(raw: string, remaining: number): str
 }
 
 /** Invoice maths. Tax rate must be supplied by the supplier; it is never assumed. */
+/** Billable quantity, mirroring new_supplier_generate_invoice: after inspection the accepted quantity is billed
+ *  (rejected material is not); before any receipt the ordered quantity. Null when inspection accepted nothing. */
+export function billableInvoiceQuantity(po: { quantity: number; receivedQuantity?: number | null; acceptedQuantity?: number | null }): number | null {
+  const received = Number(po.receivedQuantity ?? 0);
+  if (received > 0) {
+    const acc = Number(po.acceptedQuantity ?? 0);
+    return acc > 0 ? acc : null;
+  }
+  return Number(po.quantity) > 0 ? Number(po.quantity) : null;
+}
+
+/** Purchase orders the supplier may decline: unpaid and awaiting payment, or on credit with nothing received and no
+ *  shipment past preparation. Mirrors the CANCELLED rule in new_po_update_status. */
+export function canSupplierDeclinePo(po: { status: string; paymentStatus: string; receivedQuantity?: number | null }): boolean {
+  if (po.status === 'AWAITING_PAYMENT') return po.paymentStatus === 'UNPAID';
+  return po.status === 'CONFIRMED' && po.paymentStatus === 'CREDIT' && Number(po.receivedQuantity ?? 0) === 0;
+}
+
 export function computeInvoiceTotals(subtotal: number, taxRatePct: number) {
   if (!Number.isFinite(subtotal) || subtotal <= 0) return null;
   if (!Number.isFinite(taxRatePct) || taxRatePct < 0 || taxRatePct > 100) return null;

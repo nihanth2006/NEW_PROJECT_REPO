@@ -591,12 +591,8 @@ export const b2bSupabaseRepository = {
     try {
       const { data: userRes } = await supabase.auth.getUser();
       if (!userRes.user) return null;
-      const apiRes = await callProcurementEdge<{ ok: boolean; notifications?: any[] }>(
-        'supplier_inbox'
-      );
-      if (apiRes.ok && Array.isArray(apiRes.data?.notifications)) {
-        return apiRes.data!.notifications.map(mapNotification);
-      }
+      // Notifications are read directly under RLS (own rows only) for every role. The supplier-only
+      // new-procurement inbox action is not used here: it refused manufacturers with 403.
       const { data, error } = await supabase
         .from('notifications')
         .select('*')

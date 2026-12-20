@@ -1,4 +1,4 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -8,11 +8,12 @@ import {
   OpsCard, OpsCode, OpsError, OpsH, OpsMuted, OpsRow, OpsScreen, OpsTitle, dateOnly, dateTime, inr, opsStyles,
 } from '@/components/common/newSupplierOpsUi';
 import { useAppStore } from '@/store/useAppStore';
+import { subscribeSupplierChanges } from '@/services/newSupplierRealtimeService';
 import {
   newSupplierOpsService, type Receivable, type SupplierPo, type SupplierShipment,
 } from '@/services/newSupplierOpsService';
 import {
-  SHIPMENT_STAGE_LABEL, classifySupplierOrder, computeInvoiceTotals, remainingToShip, validateNewShipmentQuantity,
+  SHIPMENT_STAGE_LABEL, billableInvoiceQuantity, canSupplierDeclinePo, classifySupplierOrder, computeInvoiceTotals, remainingToShip, validateNewShipmentQuantity,
 } from '@/services/newSupplierOpsRules';
 
 type Listing = { id: string; name: string; godownId: string | null; godownName: string; availableKg: number; reservedKg: number };
@@ -33,6 +34,7 @@ export default function NewSupplierOrderDetail() {
   const [listingId, setListingId] = useState<string | null>(null);
   const [creditDays, setCreditDays] = useState('');
   const [taxRate, setTaxRate] = useState('');
+  const [declineReason, setDeclineReason] = useState('');
 
   const load = useCallback(async () => {
     const r = await newSupplierOpsService.getPurchaseOrder(String(id));
@@ -46,6 +48,9 @@ export default function NewSupplierOrderDetail() {
     if (inv.ok) setInvoice(inv.data.find((x) => x.purchase_order_id === String(id)) ?? null);
   }, [id]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Live updates: payment/credit, receipts and inspection change the PO; shipment stages change shipments.
+  const supplierUserId = useAppStore((s) => s.customerUser?.id);
+  useEffect(() => subscribeSupplierChanges(supplierUserId, () => { void load(); }, undefined, ['orders', 'shipments']), [supplierUserId, load]);
 
   const run = async (fn: () => Promise<{ ok: boolean; error?: string }>, okMsg: string) => {
     setBusy(true);
@@ -62,7 +67,9 @@ export default function NewSupplierOrderDetail() {
   const remaining = remainingToShip(po.quantity, ships);
   const matching = listings.filter((l) => l.name.toLowerCase() === po.materialName.toLowerCase());
   const canShip = po.supplierConfirmedAt && ['CONFIRMED', 'DISPATCHED', 'PARTIALLY_RECEIVED'].includes(po.status);
-  const invPreview = computeInvoiceTotals(po.totalAmount, Number(taxRate));
+  const billQty = billableInvoiceQuantity(po);
+  const invPreview = billQty === null ? null : computeInvoiceTotals(Math.round(billQty * po.pricePerUnit * 100) / 100, Number(taxRate));
+  const canDecline = canSupplierDeclinePo(po) && !ships.some((s) => s.stage !== 'CANCELLED');
 
   return (
     <OpsScreen title={po.poNumber}>
@@ -108,6 +115,19 @@ export default function NewSupplierOrderDetail() {
         <Button title="Accept order for fulfilment" loading={busy} onPress={() => run(() => newSupplierOpsService.confirmPurchaseOrder(po.id), 'Order accepted.')} />
       ) : null}
 
+      {canDecline ? (
+        <OpsCard>
+          <OpsTitle>Decline this order</OpsTitle>
+          <OpsMuted>Possible before payment, or on credit terms before any shipment starts. The manufacturer sees your reason in the order history.</OpsMuted>
+          <Input label="Reason for declining" value={declineReason} onChangeText={setDeclineReason} />
+          <Button title="Decline order" variant="danger" compact loading={busy} onPress={() => {
+            if (declineReason.trim().length < 3) { showToast('Enter a reason for declining (at least 3 characters).'); return; }
+            void run(() => newSupplierOpsService.declinePurchaseOrder(po.id, declineReason), 'Order declined.').then((ok) => { if (ok) setDeclineReason(''); });
+          }} />
+        </OpsCard>
+      ) : null}
+      {po.status === 'CANCELLED' && po.cancelledReason ? <OpsMuted>{`Cancelled: ${po.cancelledReason}`}</OpsMuted> : null}
+
       <OpsH>Shipments</OpsH>
       {ships.length === 0 ? <OpsMuted>No shipment started yet.</OpsMuted> : null}
       {ships.map((s) => (
@@ -132,10 +152,11 @@ export default function NewSupplierOrderDetail() {
               <View style={opsStyles.wrap}>
                 {matching.map((l) => (
                   <Pressable key={l.id} onPress={() => setListingId(listingId === l.id ? null : l.id)}>
-                    <StatusBadge label={`${l.godownName || 'No godown'} · ${l.availableKg + l.reservedKg} kg`} tone={listingId === l.id ? 'green' : 'grey'} />
+                    <StatusBadge label={`${l.godownName || 'No godown'} · ${l.availableKg} kg available`} tone={listingId === l.id ? 'green' : 'grey'} />
                   </Pressable>
                 ))}
               </View>
+              <OpsMuted>When a listing is chosen, dispatch deducts the shipped kilograms from its available stock and refuses if there is not enough.</OpsMuted>
             </>
           ) : <OpsMuted>No listing of this material found; the shipment will not be tied to a godown.</OpsMuted>}
           <Button title="Start preparing" compact loading={busy} onPress={() => {
@@ -160,6 +181,9 @@ export default function NewSupplierOrderDetail() {
       ) : (
         <OpsCard>
           <OpsMuted>Enter the tax rate that applies to this sale (0 if none). Nothing is assumed.</OpsMuted>
+          <OpsMuted>{billQty === null
+            ? 'Nothing was accepted at inspection, so there is nothing to invoice.'
+            : po.receivedQuantity ? `Bills the ${billQty} ${po.unit} the manufacturer accepted; rejected quantity is not billed.` : `Bills the ordered ${billQty} ${po.unit}. After inspection, only the accepted quantity can be billed.`}</OpsMuted>
           <Input label="Tax rate (%)" keyboardType="decimal-pad" value={taxRate} onChangeText={setTaxRate} />
           {invPreview ? <Text>{`Subtotal ${inr(invPreview.subtotal)} · tax ${inr(invPreview.tax)} · total ${inr(invPreview.total)}`}</Text> : null}
           <Button title="Generate invoice" compact loading={busy} onPress={() => {

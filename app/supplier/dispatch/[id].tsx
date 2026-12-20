@@ -1,11 +1,3 @@
-import { useEffect } from 'react';
-import { useLocalSearchParams, useRouter } from 'expo-router';
-
-// Legacy dispatch route: dispatch is now part of the shipment workflow (Manage delivery). Redirect to the order,
-// where shipments are started and managed.
-export default function LegacyDispatchRedirect() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const router = useRouter();
-  useEffect(() => { router.replace({ pathname: '/supplier/order/[id]', params: { id: String(id) } } as any); }, [id, router]);
-  return null;
-}
+// Legacy dispatch link (/supplier/dispatch/<purchase order id>): renders the real purchase order screen, where
+// shipments are prepared, dispatched and tracked.
+export { default } from '../newSupplierOrderDetail';

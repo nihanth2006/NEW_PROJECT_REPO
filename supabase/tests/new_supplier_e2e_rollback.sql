@@ -135,10 +135,10 @@ begin
   -- 10. Supplier invoices the PO; receivables track a partial receipt.
   perform set_config('request.jwt.claims', json_build_object('sub', supA, 'role', 'authenticated')::text, true);
   select id, total_amount into v_inv, v_num from public.new_supplier_generate_invoice(v_po, 5, null, 'E2E invoice');
-  res := res || jsonb_build_object('22_invoice_total_is_po_total_plus_tax', v_num = 1050.00);
+  res := res || jsonb_build_object('22_invoice_bills_accepted_qty_plus_tax', v_num = 840.00);
   perform public.new_supplier_record_receipt(v_inv, 500, 'BANK_TRANSFER', 'E2E-REF', null, 'E2E partial');
   select outstanding_amount into v_num from public.new_supplier_receivables where invoice_id = v_inv;
-  res := res || jsonb_build_object('23_receivable_outstanding_after_partial_receipt', v_num = 550.00);
+  res := res || jsonb_build_object('23_receivable_outstanding_after_partial_payment', v_num = 340.00);
 
   -- 11. Visibility of the invoice: manufacturer yes, other supplier no.
   perform set_config('request.jwt.claims', json_build_object('sub', mfg, 'role', 'authenticated')::text, true);
