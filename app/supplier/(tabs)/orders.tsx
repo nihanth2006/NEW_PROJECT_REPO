@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/common/Button';
@@ -10,6 +10,7 @@ import { View } from 'react-native';
 import { useAppStore } from '@/store/useAppStore';
 import { newSupplierOpsService, type SupplierPo, type SupplierShipment } from '@/services/newSupplierOpsService';
 import { classifySupplierOrder, type SupplierOrderBucket } from '@/services/newSupplierOpsRules';
+import { subscribeSupplierChanges, type SupplierRealtimeStatus } from '@/services/newSupplierRealtimeService';
 
 type Tab = 'NEW' | 'CONFIRMED' | 'PREPARING' | 'COMPLETED';
 
@@ -32,6 +33,17 @@ export default function SupplierOrdersScreen() {
     setLoading(false);
   }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Live updates for this supplier's own purchase orders and offers. Cleaned up on unmount.
+  const supplierUserId = useAppStore((s) => s.customerUser?.id);
+  const [realtimeStatus, setRealtimeStatus] = useState<SupplierRealtimeStatus | null>(null);
+  useEffect(() => {
+    const unsubscribe = subscribeSupplierChanges(
+      supplierUserId,
+      (source) => { if (source === 'orders' || source === 'offers') void load(); },
+      (status) => setRealtimeStatus(status)
+    );
+    return unsubscribe;
+  }, [supplierUserId, load]);
 
   const bucketed = useMemo(() => {
     const map: Record<SupplierOrderBucket, SupplierPo[]> = { NEW: [], CONFIRMED: [], PREPARING: [], COMPLETED: [], CANCELLED: [] };
@@ -55,6 +67,9 @@ export default function SupplierOrdersScreen() {
     <OpsScreen title="Orders" showBack={false} refreshing={loading} onRefresh={load} bottomPad={116}>
       <OpsChips options={tabs} value={tab} onChange={setTab} />
       {error ? <OpsError message={error} onRetry={load} /> : null}
+      {realtimeStatus === 'CHANNEL_ERROR' || realtimeStatus === 'TIMED_OUT' ? (
+        <OpsError message="Live updates are disconnected. Your orders still load when you reopen this tab." onRetry={load} />
+      ) : null}
       {!error && !loading && list.length === 0 ? (
         <EmptyState icon="clipboard-outline" title={`No ${tab.toLowerCase()} orders`} description={tab === 'NEW' ? 'Purchase orders created from accepted quotations will appear here.' : 'Orders move here as you progress them.'} />
       ) : null}
