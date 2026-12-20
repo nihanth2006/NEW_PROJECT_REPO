@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useFocusEffect, useRouter } from 'expo-router';
 import { View } from 'react-native';
 import { StatusBadge } from '@/components/common/StatusBadge';
@@ -9,6 +9,8 @@ import {
 } from '@/components/common/newSupplierOpsUi';
 import { newSupplierOpsService, type GodownInventoryRow, type SupplierPo, type SupplierShipment } from '@/services/newSupplierOpsService';
 import { SHIPMENT_STAGE_LABEL, remainingToShip } from '@/services/newSupplierOpsRules';
+import { subscribeSupplierChanges, type SupplierRealtimeStatus } from '@/services/newSupplierRealtimeService';
+import { useAppStore } from '@/store/useAppStore';
 
 /** Supplier Deliveries: real shipments (PREPARING to DELIVERED) plus accepted orders that still need a shipment. */
 export default function SupplierDeliveriesScreen() {
@@ -22,12 +24,22 @@ export default function SupplierDeliveriesScreen() {
   const load = useCallback(async () => {
     setLoading(true);
     const [p, s, g] = await Promise.all([newSupplierOpsService.listPurchaseOrders(), newSupplierOpsService.listShipments(), newSupplierOpsService.listGodownInventory()]);
-    if (!p.ok) setError(p.error); else { setError(null); setPos(p.data); }
+    if (p.ok) setPos(p.data);
     if (s.ok) setShips(s.data);
     if (g.ok) setGodowns(g.data);
+    // Report the first failure instead of showing a partial list as if it were complete.
+    const failed = [p, s, g].find((r) => !r.ok) as { ok: false; error: string } | undefined;
+    setError(failed ? failed.error : null);
     setLoading(false);
   }, []);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const supplierUserId = useAppStore((st) => st.customerUser?.id);
+  const [realtimeStatus, setRealtimeStatus] = useState<SupplierRealtimeStatus | null>(null);
+  useEffect(() => {
+    if (!supplierUserId) return undefined;
+    return subscribeSupplierChanges(supplierUserId, () => { void load(); }, setRealtimeStatus, ['shipments', 'orders']);
+  }, [supplierUserId, load]);
 
   const poById = useMemo(() => new Map(pos.map((p) => [p.id, p])), [pos]);
   const gName = (id: string | null) => godowns.find((g) => g.godown_id === id)?.godown_name ?? '';
@@ -68,6 +80,8 @@ export default function SupplierDeliveriesScreen() {
   return (
     <OpsScreen title="Deliveries" showBack={false} refreshing={loading} onRefresh={load} bottomPad={116}>
       {error ? <OpsError message={error} onRetry={load} /> : null}
+      {realtimeStatus === 'CHANNEL_ERROR' || realtimeStatus === 'TIMED_OUT'
+        ? <OpsError message="Live updates are disconnected. Shipments still load when you reopen this tab." onRetry={load} /> : null}
       {nothing ? <EmptyState icon="car-outline" title="No deliveries yet" description="Accept a purchase order under Orders, then start preparing a shipment." /> : null}
       {needShipment.length > 0 ? (
         <>

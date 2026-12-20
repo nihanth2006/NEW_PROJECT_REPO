@@ -1,4 +1,6 @@
 import { supabase } from '@/lib/supabase';
+import { pickLocalFile, uploadFpoMarketplaceMedia } from '@/lib/supabaseStorage';
+import { fpoMediaTarget } from '@/lib/newFpoMediaTargets';
 import type { PickedChatFile } from './newChatFilePicker';
 import type { ShipmentStage } from './newSupplierOpsRules';
 
@@ -378,6 +380,34 @@ export const newSupplierOpsService = {
     if (p.error) return fail(p.error.message);
     if (!p.data) return fail('Supplier profile not found.');
     return { ok: true, data: { profile: p.data, documents: d.data ?? [], godowns: g.data ?? [] } };
+  },
+
+  /** Quality certificates the supplier uploaded (private supplier-documents/<uid>/quality-certificates). Each file is
+   *  returned with a short-lived signed URL; the bucket is never public. */
+  async listQualityCertificates(): Promise<Result<{ name: string; path: string; uploadedAt: string | null; url: string | null }[]>> {
+    if (!supabase) return fail('Backend is not configured.');
+    const uid = await currentUserId();
+    if (!uid) return fail('Please sign in.');
+    const target = fpoMediaTarget('quality-certificates');
+    const folder = `${uid}/quality-certificates`;
+    const { data, error } = await supabase.storage.from(target.bucket).list(folder, { limit: 100, sortBy: { column: 'created_at', order: 'desc' } });
+    if (error) return fail(error.message);
+    const files = (data ?? []).filter((f: any) => f.id && f.name);
+    const rows = await Promise.all(files.map(async (f: any) => {
+      const path = `${folder}/${f.name}`;
+      const { data: signed } = await supabase!.storage.from(target.bucket).createSignedUrl(path, target.signedUrlTtlSeconds ?? 600);
+      return { name: String(f.name).replace(/^\d+-/, ''), path, uploadedAt: f.created_at ?? null, url: signed?.signedUrl ?? null };
+    }));
+    return { ok: true, data: rows };
+  },
+
+  /** Pick and upload one quality certificate (PDF/JPG/PNG, validated). Storage policy: approved suppliers, own folder only. */
+  async uploadQualityCertificate(): Promise<Result<string> | { ok: false; cancelled: true; error: string }> {
+    const picked = await pickLocalFile('application/pdf,image/jpeg,image/png');
+    if (!picked) return { ok: false, cancelled: true, error: 'No file selected.' };
+    const up = await uploadFpoMarketplaceMedia({ folder: 'quality-certificates', file: picked.blob, fileName: picked.name, mimeType: picked.mimeType });
+    if (up.error || !up.data) return fail(up.error || 'Upload failed.');
+    return { ok: true, data: up.data.path };
   },
 
   async listDocumentHistory(): Promise<Result<any[]>> {

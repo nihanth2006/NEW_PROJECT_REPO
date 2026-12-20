@@ -14,6 +14,7 @@ import { newOpenRequestService, OpenRequestRecord } from '@/services/newOpenRequ
 import { newSupplierHubService } from '@/services/newSupplierHubService';
 import { ManufacturerHubRequirement } from '@/services/newSupplierHubRules';
 import { useAppStore } from '@/store/useAppStore';
+import { subscribeSupplierChanges, type SupplierRealtimeStatus } from '@/services/newSupplierRealtimeService';
 import { formatINR } from '@/utils/format';
 
 export default function NewIncomingRequestsScreen() {
@@ -35,11 +36,13 @@ export default function NewIncomingRequestsScreen() {
   const [offeredPrice, setOfferedPrice] = useState('');
   const [responseMessage, setResponseMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [realtimeStatus, setRealtimeStatus] = useState<SupplierRealtimeStatus | null>(null);
 
   const loadRequests = useCallback(async () => {
     setLoading(true);
     const [hubRes, openData] = await Promise.all([
-      newSupplierHubService.getSupplierDashboard().catch(() => ({ ok: false, requirements: [] })),
+      newSupplierHubService.getSupplierDashboard().catch(() => ({ ok: false, requirements: [], error: 'Could not reach the Supplier Hub.' }) as any),
       newOpenRequestService.getMyRequests('all', {
         userId: manufacturerProfile?.id || customerUser?.id,
         companyName: manufacturerProfile?.companyName,
@@ -52,8 +55,11 @@ export default function NewIncomingRequestsScreen() {
 
     if (hubRes.ok && Array.isArray(hubRes.requirements)) {
       setPrivateRequests(hubRes.requirements);
+      setLoadError(null);
     } else {
       setPrivateRequests([]);
+      // Do not present a failed load as "no requests": say so and offer a retry.
+      setLoadError((hubRes as any).error || 'Private requirements could not be loaded.');
     }
 
     const published = openData.filter((r) => r.status !== 'draft' && r.status !== 'cancelled');
@@ -70,6 +76,18 @@ export default function NewIncomingRequestsScreen() {
       loadRequests();
     }, [loadRequests])
   );
+
+  // Live updates: new open requests (RLS: approved suppliers only), private requirements and own offers.
+  const supplierUserId = role === 'supplier' ? customerUser?.id : undefined;
+  useEffect(() => {
+    if (!supplierUserId) return undefined;
+    return subscribeSupplierChanges(
+      supplierUserId,
+      () => { void loadRequests(); },
+      setRealtimeStatus,
+      ['requests', 'requirements', 'offers'],
+    );
+  }, [supplierUserId, loadRequests]);
 
   const filteredPrivateRequests = privateRequests.filter((r) => {
     const q = searchQuery.trim().toLowerCase();
@@ -135,9 +153,12 @@ export default function NewIncomingRequestsScreen() {
       showToast('Please enter a message or quotation notes for the manufacturer.');
       return;
     }
+    if (role !== 'supplier' || !customerUser?.id) {
+      showToast('Sign in with your verified supplier account to submit an offer.');
+      return;
+    }
     setSubmitting(true);
-    const supplierId =
-      role === 'supplier' && customerUser?.id ? customerUser.id : 'supplier-user-id';
+    const supplierId = customerUser.id;
     const res = await newOpenRequestService.submitResponse(
       selectedRequest.id,
       supplierId,
@@ -201,6 +222,18 @@ export default function NewIncomingRequestsScreen() {
             </Pressable>
           )}
         </View>
+
+        {loadError ? (
+          <View style={[styles.card, WebGlassStyle.card(16)]}>
+            <Text style={{ fontFamily: Fonts.sansBold, color: Burgundy.cream }}>{loadError}</Text>
+            <Button title="Retry" compact variant="secondary" onPress={loadRequests} />
+          </View>
+        ) : null}
+        {realtimeStatus === 'CHANNEL_ERROR' || realtimeStatus === 'TIMED_OUT' ? (
+          <Text style={{ fontFamily: Fonts.sans, color: Burgundy.creamMuted, fontSize: 12 }}>
+            Live updates are disconnected. Tap Refresh to load the latest requests.
+          </Text>
+        ) : null}
 
         {filteredPrivateRequests.length > 0 && (
           <>

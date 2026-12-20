@@ -17,16 +17,17 @@ export { buildSupplierRealtimeSpecs } from './newSupplierRealtimeRules';
 export function subscribeSupplierChanges(
   userId: string | null | undefined,
   onChange: (source: SupplierRealtimeSource) => void,
-  onStatus?: (status: SupplierRealtimeStatus) => void
+  onStatus?: (status: SupplierRealtimeStatus) => void,
+  sources?: SupplierRealtimeSource[]
 ): () => void {
-  const specs = buildSupplierRealtimeSpecs(userId);
+  const specs = buildSupplierRealtimeSpecs(userId, sources);
   if (!supabase || specs.length === 0) return () => {};
 
   const channel = supabase.channel(createUniqueRealtimeTopic(`supplier-ops-${userId}`));
   for (const spec of specs) {
     channel.on(
       'postgres_changes' as any,
-      { event: '*', schema: 'public', table: spec.table, filter: spec.filter },
+      spec.filter ? { event: '*', schema: 'public', table: spec.table, filter: spec.filter } : { event: '*', schema: 'public', table: spec.table },
       () => onChange(spec.source)
     );
   }
