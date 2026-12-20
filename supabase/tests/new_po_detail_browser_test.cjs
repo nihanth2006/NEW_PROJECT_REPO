@@ -152,9 +152,9 @@ async function completeCheckout(page, outcome) {
     check('supplier decline with a reason succeeds', await waitText(sup.page, /Order declined|CANCELLED/, 15000), (await bodyText(sup.page)).slice(0, 500));
     poB = (await S.client.from('new_purchase_orders').select('status').eq('id', B.poId).single()).data;
     check('server state: PO B CANCELLED', poB?.status === 'CANCELLED', poB);
-    const cancelSeen = await waitText(mfg.page, /cancel/i, 30000);
-    if (!cancelSeen) console.log('  realtime trace (mfg):\n   ' + mfg.rt.filter((x) => x.includes(B.poId) || /postgres_changes/.test(x)).join('\n   '));
-    check('manufacturer PO detail shows the cancellation by Realtime and no Pay Now', await waitText(mfg.page, /cancel/i, 30000) && !/Pay Now · /.test(await bodyText(mfg.page)), { body: (await bodyText(mfg.page)).slice(0, 300), ws: mfg.rt.filter((x) => x.includes(B.poId)) });
+    const cancelSeen = await waitText(mfg.page, new RegExp(`${numB} CANCELLED`), 30000);
+    if (!cancelSeen) console.log('  realtime trace (mfg):\n   ' + mfg.rt.slice(-12).join('\n   '));
+    check('manufacturer PO detail shows the cancellation by Realtime and no Pay Now', cancelSeen && !/Pay Now · /.test(await bodyText(mfg.page)), { body: (await bodyText(mfg.page)).slice(0, 300), ws: mfg.rt.filter((x) => x.includes(B.poId)) });
     const { data: hist } = await M.client.from('new_purchase_order_history').select('to_status,note').eq('purchase_order_id', B.poId).eq('to_status', 'CANCELLED');
     check('manufacturer can read the decline reason in the order history', (hist ?? []).some((h) => /material unavailable/.test(h.note || '')), hist);
 
