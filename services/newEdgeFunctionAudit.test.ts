@@ -19,7 +19,7 @@ function walk(dir: string, out: string[] = []): string[] {
 }
 
 // Functions that are invoked by the frontend but have no source yet (known gaps, reported as NOT IMPLEMENTED).
-const KNOWN_UNBUILT = new Set(['new-business-chat', 'new-deliveries', 'new-preservation', 'new-bi-analytics', 'new-manufacturer-analytics']);
+const KNOWN_UNBUILT = new Set(['new-deliveries', 'new-preservation', 'new-bi-analytics', 'new-manufacturer-analytics']);
 
 test('every function the frontend invokes exists in supabase/functions or is a declared known gap', () => {
   const invoked = new Set<string>();

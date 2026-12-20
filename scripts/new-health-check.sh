@@ -34,6 +34,7 @@ DOMAIN_FUNCTIONS=(
   new-customer-orders
   new-supplier-hub
   new-procurement
+  new-business-chat
 )
 
 FAILURES=0

@@ -13,6 +13,7 @@ FUNCTIONS=(
   new-customer-orders
   new-supplier-hub
   new-procurement
+  new-business-chat
 )
 PAYMENT_FUNCTIONS=(create-payment-order verify-payment check-payment-status new-b2b-payments)
 

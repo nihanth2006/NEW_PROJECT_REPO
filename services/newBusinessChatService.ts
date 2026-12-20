@@ -151,6 +151,11 @@ function formatClock(iso?: string | null): string {
   return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 }
 
+/** Server-built messages carry a clock label for one time zone; show the device's own local time instead. */
+function withLocalClock<T extends { createdAtIso?: string } | undefined>(m: T): T {
+  return m && m.createdAtIso ? ({ ...m, timestamp: formatClock(m.createdAtIso) } as T) : m;
+}
+
 function mapConversationRow(row: any): BusinessConversation {
   const updatedAt = String(row.updated_at || row.last_message_at || row.created_at || new Date().toISOString());
   const preview = String(row.last_message_preview ?? row.last_message ?? '');
@@ -756,7 +761,7 @@ class NewBusinessChatService {
       return {
         ok: true,
         conversation: res.data.conversation,
-        messages: Array.isArray(res.data.messages) ? res.data.messages : [],
+        messages: Array.isArray(res.data.messages) ? res.data.messages.map(withLocalClock) : [],
         quotations: Array.isArray(res.data.quotations) ? res.data.quotations : [],
         paymentRequests: Array.isArray(res.data.paymentRequests) ? res.data.paymentRequests : [],
         hasMore: Boolean(res.data.pagination?.hasMore),
@@ -894,7 +899,7 @@ class NewBusinessChatService {
       metadata: options?.metadata,
     });
     if (res.ok && res.data?.message) {
-      return res.data.message;
+      return withLocalClock(res.data.message);
     }
 
     if (isEdgeFunctionUnavailable(res) && supabase && isSupabaseConfigured()) {
@@ -1021,7 +1026,7 @@ class NewBusinessChatService {
           return {
             ok: true,
             attachment: payload.attachment as UploadedAttachmentInfo,
-            message: payload.message as BusinessChatMessage | undefined,
+            message: withLocalClock(payload.message as BusinessChatMessage | undefined),
           };
         }
       }
@@ -1218,7 +1223,7 @@ class NewBusinessChatService {
       return {
         ok: true,
         quotation: res.data?.quotation,
-        message: res.data?.message,
+        message: withLocalClock(res.data?.message),
       };
     }
 
@@ -1338,7 +1343,7 @@ class NewBusinessChatService {
       return {
         ok: true,
         quotation: res.data?.quotation,
-        message: res.data?.message,
+        message: withLocalClock(res.data?.message),
       };
     }
 

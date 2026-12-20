@@ -12,7 +12,7 @@ const strip = (sql: string) => sql.replace(/--.*$/gm, '').replace(/\/\*[\s\S]*?\
 const LIVE_PROJECT_REF = 'evinazsokefuaxxgrmob';
 const DOMAIN_FUNCTIONS = [
   'new-admin-verification', 'new-stock-availability', 'new-notebook-tools', 'new-customer-returns',
-  'new-customer-orders', 'new-supplier-hub', 'new-procurement',
+  'new-customer-orders', 'new-supplier-hub', 'new-procurement', 'new-business-chat',
 ];
 const PAYMENT_FUNCTIONS = ['create-payment-order', 'verify-payment', 'check-payment-status', 'new-b2b-payments', 'new-razorpay-webhook'];
 const ALL_FUNCTIONS = [...DOMAIN_FUNCTIONS, ...PAYMENT_FUNCTIONS];
@@ -22,7 +22,7 @@ function functionDirs(): string[] {
     .filter((e) => e.isDirectory() && !e.name.startsWith('_')).map((e) => e.name).sort();
 }
 
-test('Edge Function inventory: exactly the 12 known functions exist, each with an entrypoint', () => {
+test('Edge Function inventory: exactly the 13 known functions exist, each with an entrypoint', () => {
   assert.deepEqual(functionDirs(), [...ALL_FUNCTIONS].sort());
   for (const fn of ALL_FUNCTIONS) assert.ok(fs.existsSync(path.join(ROOT, 'supabase/functions', fn, 'index.ts')), fn);
 });
@@ -78,7 +78,7 @@ test('Deploy and health scripts use the live project ref and only existing funct
   }
   const health = read('scripts/new-health-check.sh');
   for (const fn of [...DOMAIN_FUNCTIONS, 'create-payment-order', 'verify-payment', 'check-payment-status', 'new-b2b-payments']) assert.ok(health.includes(fn), fn);
-  for (const gone of ['get-b2b-payment-data', 'new-deliveries', 'new-preservation', 'new-manufacturer-analytics', 'new-business-chat', 'new-bi-analytics']) {
+  for (const gone of ['get-b2b-payment-data', 'new-deliveries', 'new-preservation', 'new-manufacturer-analytics', 'new-bi-analytics']) {
     assert.equal(health.includes(gone), false, `health script still names ${gone}`);
     assert.equal(read('scripts/deploy-supabase-edge-functions.sh').includes(gone), false, `deploy script still names ${gone}`);
   }

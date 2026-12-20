@@ -40,7 +40,7 @@ jobs:
         env:
           INCLUDE_PAYMENT: ${{ inputs.include_payment_functions }}
         run: |
-          DOMAIN=(new-admin-verification new-stock-availability new-notebook-tools new-customer-returns new-customer-orders new-supplier-hub new-procurement)
+          DOMAIN=(new-admin-verification new-stock-availability new-notebook-tools new-customer-returns new-customer-orders new-supplier-hub new-procurement new-business-chat)
           PAYMENT=(create-payment-order verify-payment check-payment-status new-b2b-payments)
           for fn in "${DOMAIN[@]}"; do [ -f "supabase/functions/$fn/index.ts" ] || { echo "Missing function: $fn"; exit 1; }; done
           if [ "$INCLUDE_PAYMENT" = "true" ]; then
@@ -49,7 +49,7 @@ jobs:
 
       - name: Deploy domain Edge Functions (JWT verification ON)
         run: |
-          for fn in new-admin-verification new-stock-availability new-notebook-tools new-customer-returns new-customer-orders new-supplier-hub new-procurement; do
+          for fn in new-admin-verification new-stock-availability new-notebook-tools new-customer-returns new-customer-orders new-supplier-hub new-procurement new-business-chat; do
             echo "Deploying $fn to $SUPABASE_PROJECT_REF..."
             supabase functions deploy "$fn" --project-ref "$SUPABASE_PROJECT_REF" --yes
           done
