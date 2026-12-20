@@ -1,5 +1,5 @@
 -- PicklePro supplier ingredient photos: create the bucket the app already uploads to.
--- PROPOSED (additive). Not applied live until explicitly approved.
+-- APPLIED LIVE to evinazsokefuaxxgrmob after explicit approval (bucket 9 total, storage policies 18 -> 21).
 --
 -- Context: services/newSupplierHubService.ts -> lib/supabaseStorage.ts uploadFpoMarketplaceMedia()
 -- uploads ingredient photos ('product-photos') to bucket 'fpo-marketplace-media' and reads them via
