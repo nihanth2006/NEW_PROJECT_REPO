@@ -7,6 +7,9 @@
 //   verify          manufacturer: HMAC signature + Razorpay Payments API capture check, then marks PAID
 //   mark_failed     party: records checkout dismissal/failure (reconciles with Razorpay first)
 //   status          party: reconciles with Razorpay (captured payment => PAID)
+//   pay_now         manufacturer: one-tap "Pay Now" on an accepted quotation / AWAITING_PAYMENT purchase order.
+//                   Reuses the open request (idempotent), else creates a Razorpay order for the PO total and opens
+//                   a request; returns the Checkout config. Never marks anything paid (only verify/status do).
 // Amounts are ALWAYS derived from the purchase order in the database; the client amount is ignored.
 // A request is marked PAID only after signature verification + captured status + amount/order match.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2';
@@ -122,6 +125,31 @@ async function reconcile(admin: SupabaseClient, reqRow: any, source: 'status_rec
     p_webhook_event_id: null,
   });
   return { row, paid: row?.status === 'PAID' };
+}
+
+const ACTIVE_UNPAID = ['CREATED', 'PENDING'];
+
+function checkoutPayload(row: any, keyId: string) {
+  return {
+    keyId,
+    razorpayOrderId: row.razorpay_order_id,
+    amountPaise: Number(row.amount_paise),
+    orderId: row.purchase_order_id,
+    supplierName: row.supplier_name,
+    description: row.description,
+  };
+}
+
+async function findActiveRequest(admin: SupabaseClient, poId: string) {
+  const { data } = await admin
+    .from('new_supplier_payment_requests')
+    .select('*')
+    .eq('purchase_order_id', poId)
+    .in('status', ['CREATED', 'PENDING', 'AUTHORIZED', 'PAID'])
+    .order('created_at', { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return data ?? null;
 }
 
 Deno.serve(async (req) => {
@@ -306,6 +334,73 @@ Deno.serve(async (req) => {
           paymentRequest: mapRequest(rec.row),
           message: rec.paid ? 'Payment verified with Razorpay.' : 'No captured payment found yet.',
         });
+      }
+
+      case 'pay_now': {
+        const poId = String(body.orderId ?? body.purchaseOrderId ?? '');
+        const quotationId = String(body.quotationId ?? '');
+        if (!poId && !quotationId) throw new HttpError(400, 'orderId or quotationId is required.');
+        // RLS (user client) proves the caller can see the PO; then require the caller to be its buyer.
+        let q = userClient.from('new_purchase_orders').select('*');
+        q = poId ? q.eq('id', poId) : q.eq('quotation_id', quotationId);
+        const { data: pos } = await q.order('created_at', { ascending: false }).limit(1);
+        const po = (pos ?? [])[0];
+        if (!po) throw new HttpError(404, 'Purchase order not found. Accept the quotation first.');
+        if (po.manufacturer_user_id !== user.id) throw new HttpError(403, 'Only the buying manufacturer can pay this purchase order.');
+        if (po.payment_status === 'PAID') throw new HttpError(409, 'This purchase order is already paid.', { code: 'ALREADY_PAID' });
+        if (po.status !== 'AWAITING_PAYMENT' || po.payment_status !== 'UNPAID') {
+          throw new HttpError(409, `This purchase order is not awaiting payment (status ${po.status}).`, { code: 'NOT_PAYABLE' });
+        }
+        const { keyId } = requireB2bRazorpay();
+
+        let active = await findActiveRequest(admin, po.id);
+        if (active?.status === 'PAID') throw new HttpError(409, 'This purchase order is already paid.', { code: 'ALREADY_PAID' });
+        if (active?.status === 'AUTHORIZED') throw new HttpError(409, 'A payment is already being confirmed for this order.', { code: 'PAYMENT_IN_PROGRESS' });
+        if (active && ACTIVE_UNPAID.includes(active.status)) {
+          // A payment may already have been captured on this order (e.g. app closed after paying): never charge twice.
+          const rec = await reconcile(admin, active, 'status_reconcile');
+          if (rec.paid) return json(409, { ok: false, error: 'This purchase order is already paid.', code: 'ALREADY_PAID', paymentRequest: mapRequest(rec.row) });
+          const expired = active.expires_at && new Date(active.expires_at).getTime() < Date.now();
+          if (!expired) {
+            return json(200, { ok: true, reused: true, paymentRequest: mapRequest(active), checkout: checkoutPayload(active, keyId) });
+          }
+          await callRpc(admin, 'new_b2b_payment_mark_failed', {
+            p_payment_request_id: active.id, p_reason: 'Payment link expired', p_cancelled_only: false, p_source: 'system', p_actor: null,
+          });
+          active = null;
+        }
+
+        const amountPaise = Math.round(Number(po.total_amount) * 100);
+        if (!Number.isInteger(amountPaise) || amountPaise < 100) throw new HttpError(400, 'Invalid purchase order amount.');
+        const order = await razorpayFetch<{ id: string; amount: number }>('/orders', {
+          method: 'POST',
+          body: {
+            amount: amountPaise,
+            currency: 'INR',
+            receipt: String(po.po_number).slice(0, 40),
+            payment_capture: 1,
+            notes: { scope: 'b2b', purchase_order_id: po.id, po_number: String(po.po_number), initiated_by: 'manufacturer' },
+          },
+        });
+        if (!order?.id || Number(order.amount) !== amountPaise) throw new HttpError(502, 'Razorpay returned an unexpected order.');
+        let row: any;
+        try {
+          row = await callRpc(admin, 'new_b2b_payment_open_by_manufacturer', {
+            p_purchase_order_id: po.id,
+            p_manufacturer_user_id: user.id,
+            p_razorpay_order_id: order.id,
+            p_mode: razorpayMode() === 'live' ? 'live' : 'test',
+          });
+        } catch (err) {
+          // Concurrent tap: another request won the one-active-request-per-PO index. Reuse it (the unused
+          // Razorpay order simply expires unpaid).
+          const winner = await findActiveRequest(admin, po.id);
+          if (winner && ACTIVE_UNPAID.includes(winner.status)) {
+            return json(200, { ok: true, reused: true, paymentRequest: mapRequest(winner), checkout: checkoutPayload(winner, keyId) });
+          }
+          throw err;
+        }
+        return json(200, { ok: true, reused: false, paymentRequest: mapRequest(row), checkout: checkoutPayload(row, keyId) });
       }
 
       default:

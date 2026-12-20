@@ -103,13 +103,16 @@ export function validateNewShipmentQuantity(raw: string, remaining: number): str
 /** Invoice maths. Tax rate must be supplied by the supplier; it is never assumed. */
 /** Billable quantity, mirroring new_supplier_generate_invoice: after inspection the accepted quantity is billed
  *  (rejected material is not); before any receipt the ordered quantity. Null when inspection accepted nothing. */
-export function billableInvoiceQuantity(po: { quantity: number; receivedQuantity?: number | null; acceptedQuantity?: number | null }): number | null {
+export function billableInvoiceQuantity(
+  po: { quantity: number; receivedQuantity?: number | null; acceptedQuantity?: number | null },
+  alreadyBilled = 0
+): number | null {
+  // Mirrors new_supplier_generate_invoice: invoices are issued only after inspection, for accepted quantity
+  // that is not already on a (non-cancelled) invoice. Rejected quantity is never billable.
   const received = Number(po.receivedQuantity ?? 0);
-  if (received > 0) {
-    const acc = Number(po.acceptedQuantity ?? 0);
-    return acc > 0 ? acc : null;
-  }
-  return Number(po.quantity) > 0 ? Number(po.quantity) : null;
+  if (!(received > 0)) return null;
+  const remaining = Math.round((Number(po.acceptedQuantity ?? 0) - Number(alreadyBilled || 0)) * 1000) / 1000;
+  return remaining > 0 ? remaining : null;
 }
 
 /** Purchase orders the supplier may decline: unpaid and awaiting payment, or on credit with nothing received and no

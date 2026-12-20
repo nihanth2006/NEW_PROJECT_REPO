@@ -426,3 +426,29 @@ export function getPaymentStatusDisplay(status: SupplierPaymentStatus): {
       };
   }
 }
+
+/** What the chat quotation card / PO screens show about a purchase order's payment (from DB state only). */
+export interface PurchaseOrderPaymentView {
+  label: string;
+  tone: 'paid' | 'awaiting' | 'credit' | 'cancelled' | 'neutral';
+  canPayNow: boolean;
+}
+
+export function purchaseOrderPaymentView(
+  po: { status: string; paymentStatus: string; paymentTerms?: string | null } | null | undefined,
+  viewerRole: string,
+  razorpayAvailable: boolean
+): PurchaseOrderPaymentView | null {
+  if (!po) return null;
+  if (po.status === 'CANCELLED') return { label: 'Order cancelled', tone: 'cancelled', canPayNow: false };
+  if (po.paymentStatus === 'PAID') return { label: 'Paid · verified by Razorpay', tone: 'paid', canPayNow: false };
+  if (po.status === 'AWAITING_PAYMENT' && po.paymentStatus === 'UNPAID') {
+    return {
+      label: viewerRole === 'manufacturer' ? 'Payment due before dispatch' : 'Awaiting manufacturer payment',
+      tone: 'awaiting',
+      canPayNow: viewerRole === 'manufacturer' && razorpayAvailable,
+    };
+  }
+  if (po.paymentTerms && po.paymentTerms !== 'PREPAID') return { label: `On credit terms (${po.paymentTerms})`, tone: 'credit', canPayNow: false };
+  return { label: `Payment: ${po.paymentStatus || 'unknown'}`, tone: 'neutral', canPayNow: false };
+}

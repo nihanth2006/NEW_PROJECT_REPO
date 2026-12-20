@@ -27,7 +27,8 @@ export default function NewSupplierOrderDetail() {
   const [history, setHistory] = useState<{ toStatus: string; note: string; createdAt: string }[]>([]);
   const [ships, setShips] = useState<SupplierShipment[]>([]);
   const [listings, setListings] = useState<Listing[]>([]);
-  const [invoice, setInvoice] = useState<Receivable | null>(null);
+  const [invoices, setInvoices] = useState<Receivable[]>([]);
+  const [payments, setPayments] = useState<{ amount: number; reference: string | null; paidAt: string | null }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [shipQty, setShipQty] = useState('');
@@ -40,12 +41,17 @@ export default function NewSupplierOrderDetail() {
     const r = await newSupplierOpsService.getPurchaseOrder(String(id));
     if (!r.ok) { setError(r.error); return; }
     setError(null); setPo(r.data.po); setHistory(r.data.history);
-    const [s, l, inv] = await Promise.all([
+    const [s, l, inv, pay] = await Promise.all([
       newSupplierOpsService.listShipments(String(id)), newSupplierOpsService.listMyListings(), newSupplierOpsService.listReceivables(),
+      newSupplierOpsService.listVerifiedPayments(String(id)),
     ]);
+    if (pay.ok) setPayments(pay.data);
     if (s.ok) setShips(s.data);
     if (l.ok) setListings(l.data);
-    if (inv.ok) setInvoice(inv.data.find((x) => x.purchase_order_id === String(id)) ?? null);
+    if (inv.ok) {
+      setInvoices(inv.data.filter((x) => x.purchase_order_id === String(id))
+        .sort((a, b) => (a.invoice_kind === 'ORIGINAL' ? -1 : b.invoice_kind === 'ORIGINAL' ? 1 : a.invoice_number.localeCompare(b.invoice_number))));
+    }
   }, [id]);
   useFocusEffect(useCallback(() => { void load(); }, [load]));
   // Live updates: payment/credit, receipts and inspection change the PO; shipment stages change shipments.
@@ -67,7 +73,8 @@ export default function NewSupplierOrderDetail() {
   const remaining = remainingToShip(po.quantity, ships);
   const matching = listings.filter((l) => l.name.toLowerCase() === po.materialName.toLowerCase());
   const canShip = po.supplierConfirmedAt && ['CONFIRMED', 'DISPATCHED', 'PARTIALLY_RECEIVED'].includes(po.status);
-  const billQty = billableInvoiceQuantity(po);
+  const billedQty = invoices.filter((x) => x.status !== 'CANCELLED').reduce((acc, x) => acc + Number(x.quantity || 0), 0);
+  const billQty = billableInvoiceQuantity(po, billedQty);
   const invPreview = billQty === null ? null : computeInvoiceTotals(Math.round(billQty * po.pricePerUnit * 100) / 100, Number(taxRate));
   const canDecline = canSupplierDeclinePo(po) && !ships.some((s) => s.stage !== 'CANCELLED');
 
@@ -101,7 +108,7 @@ export default function NewSupplierOrderDetail() {
       {po.status === 'AWAITING_PAYMENT' ? (
         <OpsCard>
           <OpsTitle>Awaiting payment</OpsTitle>
-          <OpsMuted>The order stays here until the manufacturer pays, or you grant credit terms. Payment collection is handled separately.</OpsMuted>
+          <OpsMuted>The manufacturer can pay online (Razorpay, Pay Now in the business chat or on their order screen). The order is confirmed only after the payment is verified on the server. You can also grant credit terms instead.</OpsMuted>
           <Input label="Credit days (1 to 180)" keyboardType="number-pad" value={creditDays} onChangeText={setCreditDays} />
           <Button title="Grant credit terms" compact loading={busy} onPress={() => {
             const d = Number(creditDays);
@@ -168,27 +175,56 @@ export default function NewSupplierOrderDetail() {
         </OpsCard>
       ) : null}
 
-      <OpsH>Invoice</OpsH>
-      {invoice ? (
-        <OpsCard onPress={() => router.push('/supplier/invoices' as any)}>
-          <OpsCode>{invoice.invoice_number}</OpsCode>
-          <OpsRow label="Total" value={inr(invoice.total_amount)} />
-          <OpsRow label="Outstanding" value={inr(invoice.outstanding_amount)} />
-          <OpsMuted>Tap to open invoices and receivables</OpsMuted>
+      <OpsH>Payment</OpsH>
+      {payments.length > 0 ? payments.map((p, i) => (
+        <OpsCard key={`pay-${i}`}>
+          <View style={opsStyles.rowGap}>
+            <View style={{ flex: 1 }}><OpsTitle>{`Paid by ${po.manufacturerName || 'the manufacturer'}`}</OpsTitle></View>
+            <StatusBadge label="Verified" tone="green" />
+          </View>
+          <OpsRow label="Amount" value={inr(p.amount)} />
+          <OpsRow label="Purchase order" value={po.poNumber} />
+          <OpsRow label="Razorpay payment" value={p.reference || '—'} />
+          <OpsRow label="Paid on" value={p.paidAt ? dateTime(p.paidAt) : '—'} />
         </OpsCard>
-      ) : po.status === 'AWAITING_PAYMENT' || po.status === 'CANCELLED' ? (
-        <OpsMuted>An invoice can be generated once the order is confirmed.</OpsMuted>
+      )) : (
+        <OpsMuted>{po.status === 'AWAITING_PAYMENT' ? 'No verified payment yet.' : po.paymentStatus === 'CREDIT' ? `On credit terms (${po.creditDays ?? '—'} days). Payment is tracked on the invoice.` : 'No verified online payment for this order.'}</OpsMuted>
+      )}
+
+      <OpsH>Invoices</OpsH>
+      {invoices.map((inv) => (
+        <OpsCard key={inv.invoice_id} onPress={() => router.push('/supplier/invoices' as any)}>
+          <View style={opsStyles.rowGap}>
+            <View style={{ flex: 1 }}><OpsCode>{inv.invoice_number}</OpsCode></View>
+            <StatusBadge label={inv.invoice_kind === 'SUPPLEMENTARY' ? 'Supplementary' : 'Original'} tone={inv.invoice_kind === 'SUPPLEMENTARY' ? 'blue' : 'grey'} />
+          </View>
+          <OpsRow label="Quantity billed" value={`${inv.quantity} ${inv.unit}`} />
+          <OpsRow label="Total" value={inr(inv.total_amount)} />
+          <OpsRow label="Received" value={inr(inv.amount_received)} />
+          <OpsRow label="Outstanding" value={`${inr(inv.outstanding_amount)} · ${inv.payment_state.replace(/_/g, ' ')}`} />
+        </OpsCard>
+      ))}
+      {invoices.length > 1 ? (
+        <OpsMuted>{`Billed ${billedQty} of ${po.acceptedQuantity} ${po.unit} accepted · total ${inr(invoices.reduce((a, x) => a + (x.status === 'CANCELLED' ? 0 : x.total_amount), 0))}`}</OpsMuted>
+      ) : null}
+      {po.status === 'AWAITING_PAYMENT' || po.status === 'CANCELLED' ? (
+        invoices.length === 0 ? <OpsMuted>An invoice can be generated once the order is confirmed.</OpsMuted> : null
+      ) : !po.receivedQuantity ? (
+        invoices.length === 0 ? <OpsMuted>An invoice can be generated after the manufacturer inspects the delivery, for the accepted quantity only.</OpsMuted> : null
+      ) : billQty === null ? (
+        <OpsMuted>{invoices.length === 0 ? 'Nothing was accepted at inspection, so there is nothing to invoice.' : 'All accepted quantity is invoiced.'}</OpsMuted>
       ) : (
         <OpsCard>
+          <OpsTitle>{invoices.length === 0 ? 'Generate invoice' : 'Generate supplementary invoice'}</OpsTitle>
+          <OpsMuted>{invoices.length === 0
+            ? `Bills the ${billQty} ${po.unit} the manufacturer accepted; rejected quantity is not billed.`
+            : `${billQty} ${po.unit} more was accepted after the original invoice. The original invoice is not changed; a supplementary invoice bills only this quantity.`}</OpsMuted>
           <OpsMuted>Enter the tax rate that applies to this sale (0 if none). Nothing is assumed.</OpsMuted>
-          <OpsMuted>{billQty === null
-            ? 'Nothing was accepted at inspection, so there is nothing to invoice.'
-            : po.receivedQuantity ? `Bills the ${billQty} ${po.unit} the manufacturer accepted; rejected quantity is not billed.` : `Bills the ordered ${billQty} ${po.unit}. After inspection, only the accepted quantity can be billed.`}</OpsMuted>
           <Input label="Tax rate (%)" keyboardType="decimal-pad" value={taxRate} onChangeText={setTaxRate} />
           {invPreview ? <Text>{`Subtotal ${inr(invPreview.subtotal)} · tax ${inr(invPreview.tax)} · total ${inr(invPreview.total)}`}</Text> : null}
-          <Button title="Generate invoice" compact loading={busy} onPress={() => {
+          <Button title={invoices.length === 0 ? 'Generate invoice' : 'Generate supplementary invoice'} compact loading={busy} onPress={() => {
             if (!invPreview) { showToast('Enter a valid tax rate (0 to 100).'); return; }
-            void run(() => newSupplierOpsService.generateInvoice(po.id, Number(taxRate)), 'Invoice generated.');
+            void run(() => newSupplierOpsService.generateInvoice(po.id, Number(taxRate)), invoices.length === 0 ? 'Invoice generated.' : 'Supplementary invoice generated.');
           }} />
         </OpsCard>
       )}

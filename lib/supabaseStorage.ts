@@ -2,6 +2,9 @@ import { Platform } from 'react-native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { ProductImageRecord } from '@/types';
 import { fpoMediaObjectPath, fpoMediaTarget } from '@/lib/newFpoMediaTargets';
+import { pickNativeFile } from '@/lib/newNativeFilePicker';
+import { contentMatchesAccept } from '@/lib/newFileAcceptRules';
+import { detectBinaryFileKind } from '@/services/newBusinessChatRules';
 
 export interface PickedLocalFile {
   name: string;
@@ -29,12 +32,62 @@ function formatSizeLabel(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+const NATIVE_BYTES = '__newNativeBytes';
+
+/** Native picks carry raw bytes (React Native Blobs cannot be uploaded reliably); web picks are real Files. */
+function nativeBlobLike(bytes: Uint8Array, mimeType: string): Blob {
+  return { size: bytes.length, type: mimeType, [NATIVE_BYTES]: bytes } as unknown as Blob;
+}
+
+/** Body for supabase.storage.upload: the File on web, an ArrayBuffer of the picked bytes on iOS/Android. */
+function toUploadBody(file: Blob): Blob | ArrayBuffer {
+  const bytes: Uint8Array | undefined = (file as any)?.[NATIVE_BYTES];
+  if (!bytes) return file;
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+export interface PickLocalFileResult {
+  file: PickedLocalFile | null;
+  cancelled?: boolean;
+  error?: string;
+}
+
 /**
- * Opens the browser file picker cleanly on Expo Web without modifying screen layout.
- * Returns null if cancelled or unavailable in non-DOM contexts.
+ * Picks one file on web (browser chooser) or iOS/Android (system document picker), then checks size and the
+ * file's ACTUAL content (magic bytes) against `accept` for PDF/JPG/PNG/WEBP. Returns an error message instead of
+ * a file when the content is not what it claims to be.
+ */
+export async function pickLocalFileResult(accept = 'image/*', maxBytes = 10 * 1024 * 1024): Promise<PickLocalFileResult> {
+  if (Platform.OS !== 'web') {
+    const res = await pickNativeFile(accept, maxBytes);
+    if (!res.ok) return { file: null, cancelled: res.cancelled, error: res.error };
+    const f = res.file;
+    return { file: { name: f.name, mimeType: f.mimeType, size: f.size, blob: nativeBlobLike(f.bytes, f.mimeType), previewUri: f.uri } };
+  }
+  const picked = await pickLocalFile(accept);
+  if (!picked) return { file: null, cancelled: true };
+  if (picked.size <= 0) return { file: null, error: 'The selected file is empty.' };
+  if (picked.size > maxBytes) return { file: null, error: `"${picked.name}" is larger than the ${Math.round(maxBytes / (1024 * 1024))} MB limit.` };
+  try {
+    const head = new Uint8Array(await picked.blob.slice(0, 16).arrayBuffer());
+    const detected = detectBinaryFileKind(head);
+    if (!detected) return { file: null, error: 'Only real PDF, JPG, PNG or WEBP files can be uploaded.' };
+    if (!contentMatchesAccept(detected.mime, accept)) return { file: null, error: `This file is a ${detected.ext.toUpperCase()}, which is not accepted here.` };
+    return { file: { ...picked, mimeType: detected.mime } };
+  } catch {
+    return { file: null, error: 'Unable to read the selected file.' };
+  }
+}
+
+/**
+ * Opens the browser file picker cleanly on Expo Web without modifying screen layout; on iOS/Android it opens the
+ * system document picker (validated). Returns null if cancelled or invalid — use pickLocalFileResult for the reason.
  */
 export function pickLocalFile(accept = 'image/*'): Promise<PickedLocalFile | null> {
-  if (Platform.OS !== 'web' || typeof document === 'undefined') {
+  if (Platform.OS !== 'web') {
+    return pickLocalFileResult(accept).then((r) => r.file);
+  }
+  if (typeof document === 'undefined') {
     return Promise.resolve(null);
   }
   return new Promise((resolve) => {
@@ -112,7 +165,7 @@ export async function uploadCustomerMedia(params: {
 
   const { error: uploadErr } = await supabase.storage
     .from('customer-uploads')
-    .upload(path, params.file, {
+    .upload(path, toUploadBody(params.file), {
       contentType: params.mimeType,
       upsert: false,
     });
@@ -260,7 +313,7 @@ export async function uploadProductImageAsAdmin(params: {
 
   const { error: uploadErr } = await supabase.storage
     .from('product-images')
-    .upload(path, params.file, {
+    .upload(path, toUploadBody(params.file), {
       contentType: params.mimeType,
       upsert: false,
     });
@@ -370,7 +423,7 @@ export async function uploadManufacturerDocument(params: {
 
   const { error: uploadErr } = await supabase.storage
     .from('manufacturer-documents')
-    .upload(path, params.file, {
+    .upload(path, toUploadBody(params.file), {
       contentType: params.mimeType || 'application/octet-stream',
       upsert: false,
     });
@@ -453,7 +506,7 @@ export async function uploadSupplierDocument(params: {
 
   const { error: uploadErr } = await supabase.storage
     .from('supplier-documents')
-    .upload(path, params.file, {
+    .upload(path, toUploadBody(params.file), {
       contentType: params.mimeType || 'application/octet-stream',
       upsert: false,
     });
@@ -542,7 +595,7 @@ export async function uploadFpoMarketplaceMedia(params: {
 
   const { error: uploadErr } = await supabase.storage
     .from(target.bucket)
-    .upload(path, params.file, {
+    .upload(path, toUploadBody(params.file), {
       contentType: params.mimeType || 'application/octet-stream',
       upsert: false,
     });

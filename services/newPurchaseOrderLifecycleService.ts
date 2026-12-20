@@ -55,28 +55,33 @@ export const newPurchaseOrderLifecycleService = {
         id: poRow.id,
         ownerId: poRow.manufacturer_user_id,
         fpoId: poRow.supplier_user_id,
-        fpoName: poRow.supplier_name || 'Verified Supplier',
+        fpoName: poRow.supplier_name || '',
         requestId: poRow.requirement_id ?? undefined,
-        manufacturerName: poRow.manufacturer_name || 'Manufacturer Partner',
-        address: poRow.delivery_location || 'Plant Warehouse',
+        manufacturerName: poRow.manufacturer_name || '',
+        address: poRow.delivery_location || '',
         createdDate: poRow.created_at ? poRow.created_at.slice(0, 10) : new Date().toISOString().slice(0, 10),
         deliveryBy: poRow.expected_delivery_date || '',
         ingredientName,
-        grade: poRow.quality_grade || 'Grade A',
+        grade: poRow.quality_grade || '',
         lotId: poRow.po_number || '',
         quantityKg: orderedQty,
         unit: poRow.unit || 'kg',
         pricePerKg: Number(poRow.price_per_unit ?? 0),
         deliveryCharge: 0,
         totalValue: Number(poRow.total_amount ?? 0),
-        paymentTerms: poRow.payment_terms || 'Net 30',
+        paymentTerms: poRow.payment_terms || '',
+        paymentStatus: poRow.payment_status || '',
+        paidAt: poRow.paid_at || null,
+        poNumber: poRow.po_number || '',
+        conversationId: poRow.conversation_id ?? null,
+        creditDays: poRow.credit_days ?? null,
         status: poRow.status,
         image: '',
         receivedQuantity: poReceivedQty,
         acceptedQuantity: poAcceptedQty,
         rejectedQuantity: poRejectedQty,
         materialReceivingStatus: poRow.status ?? 'Awaiting Inspection',
-        storageLocation: 'Main Raw Material Store',
+        storageLocation: '',
         supplierLotNumber: undefined,
         expiryDate: undefined,
         receivedBy: undefined,
@@ -98,7 +103,7 @@ export const newPurchaseOrderLifecycleService = {
         .from('new_material_receipts')
         .select('*')
         .eq('purchase_order_id', poId)
-        .eq('manufacturer_id', po.ownerId);
+        .eq('manufacturer_user_id', po.ownerId);
 
       const receiptList = receipts ?? [];
       const totalAccepted = Math.max(
@@ -107,7 +112,7 @@ export const newPurchaseOrderLifecycleService = {
       );
       const totalReceived = Math.max(
         poReceivedQty,
-        receiptList.reduce((acc, r) => acc + Number(r.received_quantity || 0), 0)
+        receiptList.reduce((acc, r) => acc + Number(r.delivered_quantity || 0), 0)
       );
 
       // 4. Fetch Raw Material Inventory Lots scoped strictly to owner
@@ -153,8 +158,12 @@ export const newPurchaseOrderLifecycleService = {
           title: '1. Supplier Dispatch Tracking',
           description: dispatchedDone
             ? `Supplier dispatched shipment (Status: ${poStatusUpper}).`
-            : 'Purchase order confirmed. Awaiting supplier dispatch.',
-          status: dispatchedDone ? 'COMPLETED' : 'IN_PROGRESS',
+            : poStatusUpper === 'CANCELLED'
+              ? 'Purchase order cancelled. Nothing will be dispatched.'
+              : poStatusUpper === 'AWAITING_PAYMENT'
+                ? 'Awaiting payment (or supplier credit terms) before the supplier prepares the order.'
+                : 'Purchase order confirmed. Awaiting supplier dispatch.',
+          status: dispatchedDone ? 'COMPLETED' : poStatusUpper === 'CANCELLED' ? 'REJECTED' : poStatusUpper === 'AWAITING_PAYMENT' ? 'ON_HOLD' : 'IN_PROGRESS',
           quantityLabel: `${po.quantityKg} ${po.unit}`,
           timestamp: po.createdDate,
           referenceId: po.id,

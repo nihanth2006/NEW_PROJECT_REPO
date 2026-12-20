@@ -1,5 +1,5 @@
 import { supabase } from '@/lib/supabase';
-import { pickLocalFile, uploadFpoMarketplaceMedia } from '@/lib/supabaseStorage';
+import { pickLocalFileResult, uploadFpoMarketplaceMedia } from '@/lib/supabaseStorage';
 import { fpoMediaTarget } from '@/lib/newFpoMediaTargets';
 import type { PickedChatFile } from './newChatFilePicker';
 import type { ShipmentStage } from './newSupplierOpsRules';
@@ -21,6 +21,7 @@ export interface SupplierPo {
   totalAmount: number;
   paymentTerms: string;
   paymentStatus: string;
+  creditDays: number | null;
   status: string;
   expectedDeliveryDate: string | null;
   deliveryLocation: string;
@@ -68,6 +69,8 @@ export interface Receivable {
   quantity: number; unit: string; subtotal: number; tax_rate: number; tax_amount: number; total_amount: number;
   invoice_date: string; due_date: string; status: string; verified_paid: number; recorded_receipts: number;
   amount_received: number; outstanding_amount: number; payment_state: string;
+  /** ORIGINAL (first invoice of the PO) or SUPPLEMENTARY (additional accepted quantity); added by migration 07. */
+  invoice_kind?: 'ORIGINAL' | 'SUPPLEMENTARY'; parent_invoice_id?: string | null;
 }
 
 export interface GodownInventoryRow {
@@ -89,7 +92,7 @@ function mapPo(r: any): SupplierPo {
     id: r.id, poNumber: r.po_number, manufacturerUserId: r.manufacturer_user_id, manufacturerName: r.manufacturer_name ?? '',
     materialName: r.material_name, qualityGrade: r.quality_grade ?? '', quantity: n(r.quantity), unit: r.unit ?? 'kg',
     pricePerUnit: n(r.price_per_unit), totalAmount: n(r.total_amount), paymentTerms: r.payment_terms ?? '',
-    paymentStatus: r.payment_status ?? '', status: r.status, expectedDeliveryDate: r.expected_delivery_date ?? null,
+    paymentStatus: r.payment_status ?? '', creditDays: r.credit_days ?? null, status: r.status, expectedDeliveryDate: r.expected_delivery_date ?? null,
     deliveryLocation: r.delivery_location ?? '', dispatchReference: r.dispatch_reference ?? null,
     receivedQuantity: n(r.received_quantity), acceptedQuantity: n(r.accepted_quantity), rejectedQuantity: n(r.rejected_quantity),
     supplierConfirmedAt: r.supplier_confirmed_at ?? null, cancelledReason: r.cancelled_reason ?? null, conversationId: r.conversation_id ?? null,
@@ -432,7 +435,9 @@ export const newSupplierOpsService = {
 
   /** Pick and upload one quality certificate (PDF/JPG/PNG, validated). Storage policy: approved suppliers, own folder only. */
   async uploadQualityCertificate(): Promise<Result<string> | { ok: false; cancelled: true; error: string }> {
-    const picked = await pickLocalFile('application/pdf,image/jpeg,image/png');
+    const pickedRes = await pickLocalFileResult('application/pdf,image/jpeg,image/png');
+    if (pickedRes.error) return fail(pickedRes.error);
+    const picked = pickedRes.file;
     if (!picked) return { ok: false, cancelled: true, error: 'No file selected.' };
     const up = await uploadFpoMarketplaceMedia({ folder: 'quality-certificates', file: picked.blob, fileName: picked.name, mimeType: picked.mimeType });
     if (up.error || !up.data) return fail(up.error || 'Upload failed.');

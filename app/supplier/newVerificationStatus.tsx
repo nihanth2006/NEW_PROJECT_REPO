@@ -8,7 +8,7 @@ import { TopBar } from '@/components/common/TopBar';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/common/Button';
 import { Input } from '@/components/common/Input';
-import { pickLocalFile, uploadSupplierDocument, validateManufacturerFile } from '@/lib/supabaseStorage';
+import { pickLocalFileResult, uploadSupplierDocument, validateManufacturerFile } from '@/lib/supabaseStorage';
 import {
   newSupplierVerificationRepository,
   type SupplierApplicationDetail,
@@ -135,11 +135,13 @@ export default function SupplierVerificationStatusScreen() {
 
   const handleUpload = async (docType: SupplierDocType) => {
     setFormError(null);
-    if (Platform.OS !== 'web') {
-      showToast('Document upload picker works cleanly on web; use web preview to attach PDF/JPG/PNG.');
+    // Web: browser chooser. iOS/Android: system document picker. Both check size and the real file content.
+    const pickedRes = await pickLocalFileResult('application/pdf,image/jpeg,image/png,image/webp');
+    if (pickedRes.error) {
+      setFormError(pickedRes.error);
       return;
     }
-    const picked = await pickLocalFile('application/pdf,image/jpeg,image/png,image/webp');
+    const picked = pickedRes.file;
     if (!picked) return;
     const invalid = validateManufacturerFile({ name: picked.name, mimeType: picked.mimeType, size: picked.size });
     if (invalid) {

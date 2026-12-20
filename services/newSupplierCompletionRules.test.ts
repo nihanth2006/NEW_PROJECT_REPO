@@ -7,9 +7,10 @@ import { billableInvoiceQuantity, canSupplierDeclinePo } from './newSupplierOpsR
 const root = join(__dirname, '..');
 const read = (p: string) => readFileSync(join(root, p), 'utf8');
 
-describe('invoice billable quantity (mirrors new_supplier_generate_invoice)', () => {
-  it('bills the ordered quantity before any receipt', () => {
-    assert.equal(billableInvoiceQuantity({ quantity: 10, receivedQuantity: 0, acceptedQuantity: 0 }), 10);
+describe('invoice billable quantity (mirrors new_supplier_generate_invoice, migration 07)', () => {
+  it('nothing is billable before the manufacturer inspects the delivery', () => {
+    assert.equal(billableInvoiceQuantity({ quantity: 10, receivedQuantity: 0, acceptedQuantity: 0 }), null);
+    assert.equal(billableInvoiceQuantity({ quantity: 5, receivedQuantity: null, acceptedQuantity: null }), null);
   });
   it('bills only the accepted quantity after inspection', () => {
     assert.equal(billableInvoiceQuantity({ quantity: 10, receivedQuantity: 10, acceptedQuantity: 8 }), 8);
@@ -17,14 +18,26 @@ describe('invoice billable quantity (mirrors new_supplier_generate_invoice)', ()
   it('has nothing to bill when inspection accepted nothing', () => {
     assert.equal(billableInvoiceQuantity({ quantity: 10, receivedQuantity: 10, acceptedQuantity: 0 }), null);
   });
-  it('treats missing values as not received (never invents a quantity)', () => {
-    assert.equal(billableInvoiceQuantity({ quantity: 0 }), null);
-    assert.equal(billableInvoiceQuantity({ quantity: 5, receivedQuantity: null, acceptedQuantity: null }), 5);
+  it('supplementary invoice bills only accepted quantity not yet billed', () => {
+    // partial delivery: 6 accepted and billed; later 3 more accepted -> 3 billable
+    assert.equal(billableInvoiceQuantity({ quantity: 10, receivedQuantity: 10, acceptedQuantity: 9 }, 6), 3);
+    assert.equal(billableInvoiceQuantity({ quantity: 10, receivedQuantity: 10, acceptedQuantity: 9 }, 9), null);
+    assert.equal(billableInvoiceQuantity({ quantity: 10, receivedQuantity: 10, acceptedQuantity: 9 }, 12), null);
+    assert.equal(billableInvoiceQuantity({ quantity: 1, receivedQuantity: 1, acceptedQuantity: 0.7 }, 0.4), 0.3);
   });
-  it('the migration bills accepted quantity once material is received', () => {
-    const sql = read('supabase/new_supplier_06_invoice_accepted_quantity.sql');
-    assert.match(sql, /if coalesce\(p\.received_quantity, 0\) > 0 then\s+v_qty := coalesce\(p\.accepted_quantity, 0\)/);
-    assert.match(sql, /v_sub := round\(v_qty \* p\.price_per_unit, 2\)/);
+  it('migration 07 enforces billed <= accepted in the database and keeps one ORIGINAL per PO', () => {
+    const sql = read('supabase/new_supplier_07_pay_now_supplementary_invoices.sql');
+    assert.match(sql, /v_qty := coalesce\(p\.accepted_quantity, 0\) - v_billed/);
+    assert.match(sql, /if v_billed \+ new\.quantity > p\.accepted_quantity then/);
+    assert.match(sql, /create unique index if not exists new_supplier_invoices_one_original_per_po/);
+    assert.match(sql, /before insert on public\.new_supplier_invoices/);
+    // the original invoice is never updated by the generator
+    assert.doesNotMatch(sql, /update public\.new_supplier_invoices/);
+  });
+  it('migration 07 Pay Now RPC is service-role only and requires the buying manufacturer', () => {
+    const sql = read('supabase/new_supplier_07_pay_now_supplementary_invoices.sql');
+    assert.match(sql, /revoke all on function public\.new_b2b_payment_open_by_manufacturer\(uuid, uuid, text, text\) from public, anon, authenticated/);
+    assert.match(sql, /p\.manufacturer_user_id <> p_manufacturer_user_id/);
   });
 });
 

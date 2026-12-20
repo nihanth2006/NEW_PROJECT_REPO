@@ -11,13 +11,12 @@ import { Button } from '@/components/common/Button';
 import { EmptyState } from '@/components/common/EmptyState';
 import { useAppStore } from '@/store/useAppStore';
 import { formatINR, formatWeight } from '@/utils/format';
-import { newPhase1InventoryService } from '@/services/newPhase1InventoryService';
+import { newPhase1InventoryService, type ReceivingQueueOrder } from '@/services/newPhase1InventoryService';
 import { newPurchaseOrderWorkflow, SupplierConfirmedRequirement } from '@/services/newPurchaseOrderWorkflow';
-import { SupplierOrder } from '@/types';
 
 export default function NewPurchaseOrdersScreen() {
   const router = useRouter();
-  const [orders, setOrders] = useState<SupplierOrder[]>([]);
+  const [orders, setOrders] = useState<ReceivingQueueOrder[]>([]);
   const [confirmedReqs, setConfirmedReqs] = useState<SupplierConfirmedRequirement[]>([]);
   const [loading, setLoading] = useState(true);
   const [convertingId, setConvertingId] = useState<string | null>(null);
@@ -149,16 +148,25 @@ export default function NewPurchaseOrdersScreen() {
                   <FrostedBackdrop intensity={24} variant="default" highlightOpacity={0.18} />
                   <View style={styles.poTop}>
                     <View style={styles.poIdWrap}>
-                      <Text style={styles.poId}>#{order.id}</Text>
+                      <Text style={styles.poId}>{order.poNumber || `#${order.id.slice(0, 8)}`}</Text>
                       <Text style={styles.poDate}>{order.createdDate}</Text>
                     </View>
-                    <StatusBadge label={order.status} tone={statusTone} />
+                    <StatusBadge label={String(order.status).replace(/_/g, ' ')} tone={statusTone} />
                   </View>
 
                   <View style={styles.poDetails}>
-                    <Text style={styles.poSupplier}>{order.fpoName || 'Registered Supplier'}</Text>
+                    <Text style={styles.poSupplier}>{order.fpoName || '—'}</Text>
                     <Text style={styles.poItem}>
-                      {order.ingredientName} ({order.grade}) · {formatWeight(order.quantityKg)}
+                      {order.ingredientName}{order.grade ? ` (${order.grade})` : ''} · {formatWeight(order.quantityKg)}
+                    </Text>
+                    <Text style={styles.poAddress}>
+                      {order.paymentStatus === 'PAID'
+                        ? 'Payment: Paid · verified by Razorpay'
+                        : String(order.status) === 'AWAITING_PAYMENT'
+                        ? 'Payment: due — open to Pay Now'
+                        : String(order.status) === 'CANCELLED'
+                        ? 'Payment: order cancelled'
+                        : `Payment: ${order.paymentTerms || order.paymentStatus || '—'}`}
                     </Text>
                     <Text style={styles.poAddress} numberOfLines={2}>
                       Delivery: {order.address}

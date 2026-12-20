@@ -23,6 +23,8 @@ export interface MaterialReceiptInput {
 
 export interface ReceivingQueueOrder extends SupplierOrder {
   supplierUserId?: string;
+  poNumber?: string;
+  paymentStatus?: string;
   sourceRequirementId?: string | null;
   hasPurchaseOrder: boolean;
   canConfirmPo: boolean;
@@ -88,7 +90,9 @@ function mapPoRow(o: any): ReceivingQueueOrder {
     ownerId: String(o.manufacturer_user_id ?? ''),
     fpoId: String(o.supplier_user_id ?? ''),
     supplierUserId: String(o.supplier_user_id ?? ''),
-    fpoName: String(o.supplier_name || 'Verified Supplier'),
+    fpoName: String(o.supplier_name || ''),
+    poNumber: String(o.po_number ?? ''),
+    paymentStatus: String(o.payment_status ?? ''),
     requestId: o.requirement_id ? String(o.requirement_id) : o.open_request_id ? String(o.open_request_id) : undefined,
     sourceRequirementId: o.requirement_id ? String(o.requirement_id) : null,
     ingredientId: undefined,

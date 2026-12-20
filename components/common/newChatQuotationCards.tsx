@@ -18,6 +18,8 @@ import {
   formatFileSize,
   QuotationStatus,
 } from '@/services/newBusinessChatRules';
+import { purchaseOrderPaymentView } from '@/services/newSupplierPaymentRules';
+import type { ConversationPurchaseOrderState } from '@/services/newSupplierPaymentService';
 import {
   CreateQuotationInput,
   newBusinessChatService,
@@ -59,7 +61,20 @@ interface QuotationCardProps {
   onManufacturerNegotiate?: (quotation: BusinessChatQuotation) => void;
   onManufacturerReject?: (quotation: BusinessChatQuotation) => void;
   onViewPurchaseOrder?: (poId: string) => void;
+  /** Purchase order created from this quotation, with its stored payment state. */
+  purchaseOrder?: ConversationPurchaseOrderState | null;
+  razorpayAvailable?: boolean;
+  payBusy?: boolean;
+  onManufacturerPayNow?: (po: ConversationPurchaseOrderState) => void;
 }
+
+const PAY_TONES: Record<string, { bg: string; fg: string; icon: keyof typeof Ionicons.glyphMap }> = {
+  paid: { bg: '#E7F5EA', fg: '#0E6626', icon: 'shield-checkmark' },
+  awaiting: { bg: '#FFF4DE', fg: '#8A5A00', icon: 'time-outline' },
+  credit: { bg: '#EAF1FB', fg: '#1D4E89', icon: 'calendar-outline' },
+  cancelled: { bg: '#FDECEC', fg: '#A12B2B', icon: 'close-circle-outline' },
+  neutral: { bg: '#F1F1F1', fg: '#444444', icon: 'information-circle-outline' },
+};
 
 export function NewChatQuotationCard({
   quotation,
@@ -70,7 +85,12 @@ export function NewChatQuotationCard({
   onManufacturerNegotiate,
   onManufacturerReject,
   onViewPurchaseOrder,
+  purchaseOrder,
+  razorpayAvailable = false,
+  payBusy = false,
+  onManufacturerPayNow,
 }: QuotationCardProps) {
+  const payView = quotation.status === 'Accepted' ? purchaseOrderPaymentView(purchaseOrder, viewerRole, razorpayAvailable) : null;
   const isFinal = ['Accepted', 'Rejected', 'Expired'].includes(quotation.status);
   const hasQuote = quotation.quotedPricePerUnit != null;
   const estTotal =
@@ -239,6 +259,34 @@ export function NewChatQuotationCard({
           </View>
           <Ionicons name="chevron-forward" size={16} color="#0E6626" />
         </Pressable>
+      )}
+
+      {payView && purchaseOrder && (
+        <View style={{ gap: 8 }}>
+          <View
+            style={[styles.payStatusPill, { backgroundColor: PAY_TONES[payView.tone].bg }]}
+            accessibilityLabel={`Payment status: ${payView.label}`}
+          >
+            <Ionicons name={PAY_TONES[payView.tone].icon} size={15} color={PAY_TONES[payView.tone].fg} />
+            <Text style={[styles.payStatusText, { color: PAY_TONES[payView.tone].fg }]}>
+              {purchaseOrder.poNumber} · Rs. {purchaseOrder.totalAmount.toLocaleString('en-IN')} · {payView.label}
+            </Text>
+          </View>
+          {payView.canPayNow && onManufacturerPayNow && (
+            <Pressable
+              onPress={() => onManufacturerPayNow(purchaseOrder)}
+              disabled={payBusy}
+              style={({ pressed }) => [styles.primaryActionBtn, (pressed || payBusy) && styles.pressed]}
+              accessibilityRole="button"
+              accessibilityLabel={`Pay Rs. ${purchaseOrder.totalAmount} now`}
+            >
+              {payBusy ? <ActivityIndicator size="small" color="#FFFFFF" /> : <Ionicons name="card-outline" size={16} color="#FFFFFF" />}
+              <Text style={styles.primaryActionText}>
+                {payBusy ? 'Processing payment…' : `Pay Now · Rs. ${purchaseOrder.totalAmount.toLocaleString('en-IN')}`}
+              </Text>
+            </Pressable>
+          )}
+        </View>
       )}
 
       {/* Role-Specific Action Controls */}
@@ -1015,6 +1063,15 @@ const styles = StyleSheet.create({
     color: '#991B1B',
   },
   pressed: { opacity: 0.86 },
+  payStatusPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  payStatusText: { flex: 1, fontSize: 12.5, fontFamily: Fonts.sansBold },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(10, 14, 12, 0.65)',

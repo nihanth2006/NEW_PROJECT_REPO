@@ -48,13 +48,94 @@ const ACTIONS: Record<string, string> = {
   'verify-b2b-payment': 'verify',
   'mark-b2b-payment-failed': 'mark_failed',
   'check-payment-status': 'status',
+  'pay-now': 'pay_now',
 };
+
+/** Purchase-order payment state as stored in the database (read through RLS by the Edge Function). */
+export interface ConversationPurchaseOrderState {
+  id: string;
+  poNumber: string;
+  quotationId: string | null;
+  status: string;
+  paymentStatus: string;
+  paymentTerms: string;
+  totalAmount: number;
+  paidAt: string | null;
+}
 function invokeRazorpayEdgeFunction<T extends Record<string, any>>(name: string, body?: Record<string, any>) {
   const { scope: _scope, ...rest } = body ?? {};
   return invokeEdge<T>('new-b2b-payments', { ...rest, action: ACTIONS[name] ?? name });
 }
 
 class NewSupplierPaymentService {
+  /** Purchase orders of a conversation with their payment state (for chat quotation cards). */
+  async getConversationPurchaseOrders(conversationId: string): Promise<{
+    ok: boolean;
+    purchaseOrders: ConversationPurchaseOrderState[];
+    paymentRequests: SupplierPaymentRequestRecord[];
+    razorpayMode?: 'test' | 'live' | 'unconfigured';
+    error?: string;
+  }> {
+    try {
+      const res = await invokeRazorpayEdgeFunction<{
+        ok: boolean;
+        purchaseOrders?: any[];
+        paymentRequests?: SupplierPaymentRequestRecord[];
+        razorpayMode?: 'test' | 'live' | 'unconfigured';
+        error?: string;
+      }>('get-b2b-payment-data', { conversationId });
+      if (!res.ok || !res.data?.ok) {
+        return { ok: false, purchaseOrders: [], paymentRequests: [], error: res.error || 'Unable to load payment status.' };
+      }
+      return {
+        ok: true,
+        purchaseOrders: (res.data.purchaseOrders ?? []).map((p: any) => ({
+          id: String(p.id),
+          poNumber: String(p.po_number ?? ''),
+          quotationId: p.quotation_id ?? null,
+          status: String(p.status ?? ''),
+          paymentStatus: String(p.payment_status ?? ''),
+          paymentTerms: String(p.payment_terms ?? ''),
+          totalAmount: Number(p.total_amount ?? 0),
+          paidAt: p.paid_at ?? null,
+        })),
+        paymentRequests: Array.isArray(res.data.paymentRequests) ? res.data.paymentRequests : [],
+        razorpayMode: res.data.razorpayMode,
+      };
+    } catch (err: any) {
+      return { ok: false, purchaseOrders: [], paymentRequests: [], error: err?.message || 'Unable to load payment status.' };
+    }
+  }
+
+  /**
+   * Manufacturer "Pay Now": the server opens (or reuses) the payment for the purchase order's exact total,
+   * then Razorpay Checkout runs and the server verifies the signature and the captured payment.
+   * Nothing is marked paid on the client.
+   */
+  async payNow(params: {
+    orderId?: string;
+    quotationId?: string;
+    prefill?: { name?: string; email?: string; contact?: string };
+  }): Promise<ManufacturerPayResult & { alreadyPaid?: boolean }> {
+    try {
+      const res = await invokeRazorpayEdgeFunction<{
+        ok: boolean;
+        code?: string;
+        paymentRequest?: SupplierPaymentRequestRecord;
+        error?: string;
+      }>('pay-now', { orderId: params.orderId, quotationId: params.quotationId });
+      if (res.data?.code === 'ALREADY_PAID') {
+        return { ok: true, alreadyPaid: true, paymentRequest: res.data.paymentRequest, orderPaymentStatus: 'PAID' };
+      }
+      if (!res.ok || !res.data?.ok || !res.data.paymentRequest) {
+        return { ok: false, error: res.error || res.data?.error || `Unable to start payment (${res.status}).` };
+      }
+      return this.payAndVerifyRequest({ paymentRequest: res.data.paymentRequest, prefill: params.prefill });
+    } catch (err: any) {
+      return { ok: false, error: err?.message || 'Unable to start payment.' };
+    }
+  }
+
   async getEligibleOrders(conversationId: string): Promise<{
     ok: boolean;
     orders: EligibleOrderForPayment[];
