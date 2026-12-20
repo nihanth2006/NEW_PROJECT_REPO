@@ -1,6 +1,7 @@
 import { Platform } from 'react-native';
 import { isSupabaseConfigured, supabase } from '@/lib/supabase';
 import { ProductImageRecord } from '@/types';
+import { fpoMediaObjectPath, fpoMediaTarget } from '@/lib/newFpoMediaTargets';
 
 export interface PickedLocalFile {
   name: string;
@@ -536,10 +537,11 @@ export async function uploadFpoMarketplaceMedia(params: {
   }
 
   const safeName = sanitizeFileName(params.fileName);
-  const path = `${userId}/${params.folder}/${Date.now()}-${safeName}`;
+  const target = fpoMediaTarget(params.folder);
+  const path = fpoMediaObjectPath(userId, params.folder, safeName, Date.now());
 
   const { error: uploadErr } = await supabase.storage
-    .from('fpo-marketplace-media')
+    .from(target.bucket)
     .upload(path, params.file, {
       contentType: params.mimeType || 'application/octet-stream',
       upsert: false,
@@ -549,12 +551,26 @@ export async function uploadFpoMarketplaceMedia(params: {
     return { data: null, error: uploadErr.message };
   }
 
-  const { data: pub } = supabase.storage.from('fpo-marketplace-media').getPublicUrl(path);
+  // Private business documents (certificates) get a short-lived signed URL only; never a public URL.
+  let url: string;
+  if (target.access === 'signed') {
+    const { data: signed, error: signErr } = await supabase.storage
+      .from(target.bucket)
+      .createSignedUrl(path, target.signedUrlTtlSeconds);
+    if (signErr || !signed?.signedUrl) {
+      return { data: null, error: signErr?.message || 'Unable to create a secure link for this document.' };
+    }
+    url = signed.signedUrl;
+  } else {
+    const { data: pub } = supabase.storage.from(target.bucket).getPublicUrl(path);
+    url = pub.publicUrl;
+  }
+
   return {
     data: {
       name: params.fileName,
       path,
-      url: pub.publicUrl,
+      url,
       mimeType: params.mimeType || 'application/octet-stream',
       sizeLabel: formatSizeLabel(params.file.size),
     },
