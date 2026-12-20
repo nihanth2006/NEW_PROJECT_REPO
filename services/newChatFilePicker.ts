@@ -5,6 +5,7 @@ import {
   MAX_CHAT_PDF_BYTES,
   validateChatAttachmentUpload,
 } from './newBusinessChatRules';
+import { pickNativeFile } from '@/lib/newNativeFilePicker';
 
 export interface PickedChatFile {
   kind: 'image' | 'pdf';
@@ -29,11 +30,35 @@ export interface PickFileResult {
 export async function pickChatAttachment(
   kind: 'image' | 'pdf' | 'any'
 ): Promise<PickFileResult> {
-  if (Platform.OS !== 'web' || typeof document === 'undefined') {
+  if (Platform.OS !== 'web') {
+    // iOS/Android: system document picker; same size limits and magic-byte validation as web.
+    const accept =
+      kind === 'image' ? 'image/jpeg,image/png,image/webp' : kind === 'pdf' ? 'application/pdf' : 'image/jpeg,image/png,image/webp,application/pdf';
+    const res = await pickNativeFile(accept, kind === 'image' ? MAX_CHAT_IMAGE_BYTES : MAX_CHAT_PDF_BYTES);
+    if (!res.ok) return { ok: false, cancelled: res.cancelled, error: res.error };
+    const validation = validateChatAttachmentUpload({
+      bytes: res.file.bytes,
+      fileName: res.file.name,
+      mimeType: res.file.mimeType,
+      expectedKind: kind === 'any' ? undefined : kind,
+    });
+    if (!validation.ok || !validation.kind || !validation.normalizedMime) {
+      return { ok: false, error: validation.error || 'Unsupported file format.' };
+    }
     return {
-      ok: false,
-      error: 'Direct binary file selection is enabled in the web preview runtime.',
+      ok: true,
+      file: {
+        kind: validation.kind,
+        fileName: res.file.name,
+        mimeType: validation.normalizedMime,
+        size: res.file.size,
+        bytes: res.file.bytes,
+        previewUrl: validation.kind === 'image' ? res.file.uri : null,
+      },
     };
+  }
+  if (typeof document === 'undefined') {
+    return { ok: false, error: 'File selection is not available here.' };
   }
 
   return new Promise<PickFileResult>((resolve) => {

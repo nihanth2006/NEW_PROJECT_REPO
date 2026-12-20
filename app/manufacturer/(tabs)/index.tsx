@@ -23,6 +23,7 @@ import {
   fetchManufacturerWorkflowOverview,
 } from '@/services/newManufacturerWorkflowService';
 import { useAppStore } from '@/store/useAppStore';
+import { newMfgBackend } from '@/services/newMfgBackendService';
 import { useRootBackProtection } from '@/services/newAuthSecurityGuard';
 
 export default function ManufacturerDashboardScreen() {
@@ -31,6 +32,7 @@ export default function ManufacturerDashboardScreen() {
   const [workflowOverview, setWorkflowOverview] =
     useState<ManufacturerWorkflowOverview | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+  const [dash, setDash] = useState<Record<string, any> | null>(null);
 
   const customerUser = useAppStore((s) => s.customerUser);
   const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
@@ -42,6 +44,7 @@ export default function ManufacturerDashboardScreen() {
     try {
       const overview = await fetchManufacturerWorkflowOverview();
       setWorkflowOverview(overview);
+      setDash(await newMfgBackend.dashboard().catch(() => null));
     } finally {
       setRefreshing(false);
     }
@@ -56,7 +59,7 @@ export default function ManufacturerDashboardScreen() {
 
   const isAdmin = Boolean(customerUser?.isAdmin || customerUser?.role === 'admin');
   const orgTitle =
-    manufacturerProfile?.companyName || 'Sri Lakshmi Foods & Hemavathi Stores';
+    manufacturerProfile?.companyName || 'Your business';
   const contactName =
     manufacturerProfile?.contactPersonName ||
     manufacturerProfile?.fullName ||
@@ -241,6 +244,35 @@ export default function ManufacturerDashboardScreen() {
             </Pressable>
           </View>
         </View>
+
+        {/* Live alerts from the backend dashboard (only non-zero items are shown) */}
+        {dash && (
+          <View style={styles.overviewSection}>
+            <Text style={styles.sectionHeading}>Needs Attention</Text>
+            {([
+              ['qcPending', 'Batches awaiting QC', '/manufacturer/newQualityFinishedStock'],
+              ['lowStockMaterials', 'Low-stock raw materials', '/manufacturer/newRawMaterialInventory'],
+              ['expiringRawLots', 'Raw lots expiring within 14 days', '/manufacturer/newRawMaterialInventory'],
+              ['jarsExpiringIn30Days', 'Finished jars expiring within 30 days', '/manufacturer/newQualityFinishedStock'],
+              ['outOfStockProducts', 'Products out of stock', '/manufacturer/newOutStockManagement'],
+              ['salesPendingVerification', 'Sales rows awaiting verification', '/manufacturer/newSalesVerification'],
+              ['recipesAwaitingApproval', 'Recipes awaiting admin approval', '/manufacturer/newRecipeManagement'],
+              ['documentAlerts', 'Document expiry alerts', '/manufacturer/(tabs)/more'],
+              ['unreadChats', 'Unread chat messages', '/manufacturer/(tabs)/newBusinessChat'],
+              ['openRequests', 'Open requests', '/manufacturer/newOpenRequests'],
+            ] as [string, string, string][])
+              .filter(([k]) => Number(dash[k] ?? 0) > 0)
+              .map(([k, label, route]) => (
+                <Pressable key={k} onPress={() => router.push(route as any)} style={({ pressed }) => [styles.overviewCard, pressed && styles.pressed, { width: '100%', marginTop: 8 }]}>
+                  <Text style={styles.ovValue}>{Number(dash[k])}</Text>
+                  <Text style={styles.ovTitle}>{label}</Text>
+                </Pressable>
+              ))}
+            {Object.keys(dash).every((k) => typeof dash[k] !== 'number' || dash[k] === 0) && (
+              <Text style={styles.ovSub}>Nothing needs attention right now.</Text>
+            )}
+          </View>
+        )}
 
         {/* Business Overview Grid (Raw Stock, Active Batches, Pending Requests, Finished Stock, Production Progress) */}
         <View style={styles.overviewSection}>

@@ -7,6 +7,8 @@ import {
   shouldRedirectUnauthenticatedToLogin,
 } from '@/services/newAuthSessionHelper';
 import type { Role } from '@/types';
+import { isSupabaseConfigured } from '@/lib/supabase';
+import { resolveSectionAccess } from '@/services/newVerificationStatusRules';
 
 /**
  * Validates whether the authenticated user has authorization for the target role
@@ -97,6 +99,32 @@ export function useProtectedRoleGuard(role: 'customer' | 'supplier' | 'manufactu
       router.replace('/auth/login');
     }
   }, [shouldRedirect, router]);
+
+  // Role + approval gate (mirrors Supabase RLS; the backend remains the authority).
+  // Customers may only use their own section; unapproved suppliers/manufacturers are
+  // held on their verification screens; admin-only screens reject non-admins.
+  const authorizedRoles = useAppStore((s) => s.authorizedRoles);
+  const supplierStatus = useAppStore((s) => s.supplierProfile?.applicationStatus ?? null);
+  const manufacturerStatus = useAppStore((s) => s.manufacturerProfile?.status ?? null);
+  const sectionDecision =
+    isSupabaseConfigured() && authSessionStatus === 'authenticated' && customerUser
+      ? resolveSectionAccess({
+          section: role,
+          pathname: pathname || '',
+          isAuthenticated: true,
+          roles: (authorizedRoles?.length ? authorizedRoles : customerUser.authorizedRoles ?? []) as string[],
+          isAdmin: Boolean(customerUser.isAdmin),
+          supplierStatus,
+          manufacturerStatus,
+        })
+      : null;
+  const sectionRedirect =
+    sectionDecision && !sectionDecision.allowed ? sectionDecision.redirectTo : null;
+
+  useEffect(() => {
+    if (shouldRedirect || !sectionRedirect) return;
+    router.replace(sectionRedirect as any);
+  }, [shouldRedirect, sectionRedirect, router]);
 
   useEffect(() => {
     if (Platform.OS !== 'android') return;

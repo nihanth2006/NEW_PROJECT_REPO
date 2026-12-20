@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
@@ -11,6 +11,13 @@ import { Button } from '@/components/common/Button';
 import { EmptyState } from '@/components/common/EmptyState';
 import { formatINR, formatWeight } from '@/utils/format';
 import { newPurchaseOrderLifecycleService, PoLifecycleDetails } from '@/services/newPurchaseOrderLifecycleService';
+import { supabase } from '@/lib/supabase';
+import { useAppStore } from '@/store/useAppStore';
+import { newSupplierPaymentService } from '@/services/newSupplierPaymentService';
+import { purchaseOrderPaymentView } from '@/services/newSupplierPaymentRules';
+
+type PoPayment = { id: string; status: string; amount: number; razorpayPaymentId: string | null; paidAt: string | null; failureReason: string | null; createdAt: string };
+type PoInvoice = { id: string; number: string; kind: string; quantity: number; unit: string; total: number; outstanding: number; state: string; dueDate: string };
 
 export default function NewPurchaseOrderDetailsScreen() {
   const router = useRouter();
@@ -19,21 +26,86 @@ export default function NewPurchaseOrderDetailsScreen() {
 
   const [lifecycle, setLifecycle] = useState<PoLifecycleDetails | null>(null);
   const [loading, setLoading] = useState(true);
+  const [payments, setPayments] = useState<PoPayment[]>([]);
+  const [invoices, setInvoices] = useState<PoInvoice[]>([]);
+  const [razorpayAvailable, setRazorpayAvailable] = useState(false);
+  const [paying, setPaying] = useState(false);
+  const showToast = useAppStore((s) => s.showToast);
+  const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
+  const customerUser = useAppStore((s) => s.customerUser);
 
-  const loadLifecycle = async () => {
+  const loadLifecycle = useCallback(async (silent = false) => {
     if (!poId) {
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!silent) setLoading(true);
     const data = await newPurchaseOrderLifecycleService.getPoLifecycle(poId);
     setLifecycle(data);
+    if (supabase && data) {
+      // RLS: only the two parties of the PO can read its payment requests and invoices.
+      const [{ data: reqs }, { data: invs }] = await Promise.all([
+        supabase.from('new_supplier_payment_requests')
+          .select('id,status,agreed_amount_inr,razorpay_payment_id,paid_at,failure_reason,created_at')
+          .eq('purchase_order_id', poId).order('created_at', { ascending: false }),
+        supabase.from('new_supplier_receivables')
+          .select('invoice_id,invoice_number,invoice_kind,quantity,unit,total_amount,outstanding_amount,payment_state,due_date')
+          .eq('purchase_order_id', poId).order('invoice_number', { ascending: true }),
+      ]);
+      setPayments((reqs ?? []).map((r: any) => ({
+        id: r.id, status: r.status, amount: Number(r.agreed_amount_inr), razorpayPaymentId: r.razorpay_payment_id ?? null,
+        paidAt: r.paid_at ?? null, failureReason: r.failure_reason ?? null, createdAt: r.created_at,
+      })));
+      setInvoices((invs ?? []).map((r: any) => ({
+        id: r.invoice_id, number: r.invoice_number, kind: r.invoice_kind ?? 'ORIGINAL', quantity: Number(r.quantity), unit: r.unit,
+        total: Number(r.total_amount), outstanding: Number(r.outstanding_amount), state: r.payment_state, dueDate: r.due_date,
+      })));
+      if (data.po?.paymentStatus === 'UNPAID' && data.po?.status === 'AWAITING_PAYMENT' && data.po?.conversationId) {
+        const rp = await newSupplierPaymentService.getEligibleOrders(String((data.po as any).conversationId ?? '')).catch(() => null);
+        setRazorpayAvailable(Boolean(rp?.ok && rp.razorpayConfigured));
+      }
+    }
     setLoading(false);
-  };
+  }, [poId]);
 
   useEffect(() => {
     loadLifecycle();
-  }, [poId]);
+  }, [loadLifecycle]);
+
+  // Realtime: payment verified (PO -> PAID/CONFIRMED), payment requests and new invoices refresh this screen.
+  useEffect(() => {
+    if (!supabase || !poId) return;
+    const client = supabase;
+    const channel = client
+      .channel(`new-po-detail-${poId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'new_purchase_orders', filter: `id=eq.${poId}` }, () => loadLifecycle(true))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'new_supplier_payment_requests', filter: `purchase_order_id=eq.${poId}` }, () => loadLifecycle(true))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'new_supplier_invoices', filter: `purchase_order_id=eq.${poId}` }, () => loadLifecycle(true))
+      .subscribe();
+    return () => { client.removeChannel(channel); };
+  }, [poId, loadLifecycle]);
+
+  const handlePayNow = async () => {
+    if (paying) return;
+    setPaying(true);
+    try {
+      const result = await newSupplierPaymentService.payNow({
+        orderId: poId,
+        prefill: {
+          name: manufacturerProfile?.companyName || manufacturerProfile?.fullName || customerUser?.fullName || undefined,
+          email: customerUser?.email || undefined,
+          contact: customerUser?.mobile || undefined,
+        },
+      });
+      if (result.ok && result.alreadyPaid) showToast('This purchase order is already paid.');
+      else if (result.ok) showToast('Payment verified by Razorpay. The purchase order is confirmed.');
+      else if (result.cancelled) showToast(result.error || 'Payment cancelled. You were not charged.');
+      else showToast(result.error || 'Payment was not verified. The order is still unpaid.');
+    } finally {
+      setPaying(false);
+      loadLifecycle(true);
+    }
+  };
 
   if (!poId) {
     return (
@@ -80,30 +152,30 @@ export default function NewPurchaseOrderDetailsScreen() {
 
   return (
     <BurgundyCanvas style={styles.root}>
-      <TopBar title={`PO #${po.id} Lifecycle`} showBack />
+      <TopBar title={`${po.poNumber || 'PO'} Lifecycle`} showBack />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         <View style={[styles.summaryCard, WebGlassStyle.elevated(24)]}>
           <FrostedBackdrop intensity={28} variant="elevated" highlightOpacity={0.24} />
           <View style={styles.sumTop}>
             <View>
               <Text style={styles.sumKicker}>PURCHASE ORDER & LIFECYCLE</Text>
-              <Text style={styles.sumTitle}>#{po.id}</Text>
+              <Text style={styles.sumTitle}>{po.poNumber || po.id}</Text>
             </View>
-            <StatusBadge label={po.status} tone="green" />
+            <StatusBadge label={String(po.status).replace(/_/g, ' ')} tone={po.status === 'CANCELLED' ? 'red' : po.status === 'AWAITING_PAYMENT' ? 'amber' : 'green'} />
           </View>
 
           <View style={styles.grid2Col}>
             <View style={styles.sumItem}>
               <Text style={styles.sumLabel}>Supplier</Text>
-              <Text style={styles.sumVal}>{po.fpoName || 'Rythu Seva'}</Text>
+              <Text style={styles.sumVal}>{po.fpoName || '—'}</Text>
             </View>
             <View style={styles.sumItem}>
               <Text style={styles.sumLabel}>Manufacturer</Text>
-              <Text style={styles.sumVal}>{po.manufacturerName || 'Hemavathi Stores'}</Text>
+              <Text style={styles.sumVal}>{po.manufacturerName || '—'}</Text>
             </View>
             <View style={styles.sumItem}>
               <Text style={styles.sumLabel}>Product & Grade</Text>
-              <Text style={styles.sumVal}>{po.ingredientName} ({po.grade})</Text>
+              <Text style={styles.sumVal}>{po.ingredientName}{po.grade ? ` (${po.grade})` : ''}</Text>
             </View>
             <View style={styles.sumItem}>
               <Text style={styles.sumLabel}>Ordered Quantity</Text>
@@ -121,7 +193,7 @@ export default function NewPurchaseOrderDetailsScreen() {
 
           <View style={styles.addressBox}>
             <Text style={styles.sumLabel}>Delivery Location</Text>
-            <Text style={styles.addressText}>{po.address}</Text>
+            <Text style={styles.addressText}>{po.address || 'Not specified'}</Text>
             {requirement?.id ? (
               <Text style={styles.reqRef}>Linked Requirement: REQ #{requirement.id.slice(0, 8).toUpperCase()}</Text>
             ) : null}
@@ -138,6 +210,62 @@ export default function NewPurchaseOrderDetailsScreen() {
             }
           />
         </View>
+
+        {(() => {
+          const view = purchaseOrderPaymentView(
+            { status: po.status, paymentStatus: po.paymentStatus, paymentTerms: po.paymentTerms },
+            'manufacturer',
+            razorpayAvailable
+          );
+          const verified = payments.filter((p) => p.status === 'PAID');
+          return (
+            <View style={[styles.summaryCard, WebGlassStyle.elevated(24)]}>
+              <FrostedBackdrop intensity={28} variant="elevated" highlightOpacity={0.24} />
+              <View style={styles.sumTop}>
+                <View>
+                  <Text style={styles.sumKicker}>PAYMENT</Text>
+                  <Text style={styles.sumVal}>{po.poNumber || po.id}</Text>
+                </View>
+                {view ? <StatusBadge label={view.label} tone={view.tone === 'paid' ? 'green' : view.tone === 'cancelled' ? 'red' : 'amber'} /> : null}
+              </View>
+              {verified.map((p) => (
+                <View key={p.id} style={styles.grid2Col}>
+                  <View style={styles.sumItem}><Text style={styles.sumLabel}>Amount paid</Text><Text style={styles.sumValGold}>{formatINR(p.amount)}</Text></View>
+                  <View style={styles.sumItem}><Text style={styles.sumLabel}>Supplier</Text><Text style={styles.sumVal}>{po.fpoName || '—'}</Text></View>
+                  <View style={styles.sumItem}><Text style={styles.sumLabel}>Razorpay reference</Text><Text style={styles.sumVal}>{p.razorpayPaymentId || '—'}</Text></View>
+                  <View style={styles.sumItem}><Text style={styles.sumLabel}>Paid on</Text><Text style={styles.sumVal}>{p.paidAt ? new Date(p.paidAt).toLocaleString('en-IN') : '—'}</Text></View>
+                </View>
+              ))}
+              {verified.length === 0 && payments[0] && payments[0].status !== 'PAID' ? (
+                <Text style={styles.addressText}>
+                  {`Last payment attempt: ${payments[0].status}${payments[0].failureReason ? ` · ${payments[0].failureReason}` : ''}`}
+                </Text>
+              ) : null}
+              {po.paymentTerms && po.paymentTerms !== 'PREPAID' && po.paymentStatus !== 'PAID' ? (
+                <Text style={styles.addressText}>{`Credit terms: ${po.creditDays ?? '—'} days. Pay against the supplier's invoice.`}</Text>
+              ) : null}
+              {view?.canPayNow ? (
+                <Button title={paying ? 'Processing payment…' : `Pay Now · ${formatINR(po.totalValue)}`} fullWidth loading={paying} onPress={handlePayNow} />
+              ) : null}
+              {po.status === 'AWAITING_PAYMENT' && !razorpayAvailable ? (
+                <Text style={styles.addressText}>Online payment is not available right now. Ask the supplier for credit terms.</Text>
+              ) : null}
+              {invoices.length > 0 ? (
+                <View style={styles.addressBox}>
+                  <Text style={styles.sumLabel}>Invoices</Text>
+                  {invoices.map((inv) => (
+                    <Text key={inv.id} style={styles.addressText}>
+                      {`${inv.number} · ${inv.kind === 'SUPPLEMENTARY' ? 'Supplementary' : 'Original'} · ${inv.quantity} ${inv.unit} · ${formatINR(inv.total)} · outstanding ${formatINR(inv.outstanding)} · ${inv.state.replace(/_/g, ' ')}`}
+                    </Text>
+                  ))}
+                  {invoices.length > 1 ? (
+                    <Text style={styles.reqRef}>{`Total invoiced ${formatINR(invoices.reduce((a, x) => a + x.total, 0))}`}</Text>
+                  ) : null}
+                </View>
+              ) : null}
+            </View>
+          );
+        })()}
 
         <Text style={styles.sectionHeader}>8-Stage End-to-End Workflow Tracker</Text>
 

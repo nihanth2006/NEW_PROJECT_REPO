@@ -31,6 +31,7 @@ import {
   fetchBiAnalyticsDashboard,
   triggerBiReportDownload,
 } from '@/services/newBiAnalyticsService';
+import { SOURCE_ERROR_LABEL, type SourceError } from '@/services/newSupabaseErrorKind';
 
 const BI_COLORS = {
   forest: '#0E6626',
@@ -450,6 +451,7 @@ export default function NewBiDashboardScreen() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [dashboard, setDashboard] = useState<BiDashboardData | null>(null);
+  const [sourceErrors, setSourceErrors] = useState<SourceError[]>([]);
   const [exportStatus, setExportStatus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -481,6 +483,7 @@ export default function NewBiDashboardScreen() {
       return;
     }
     setDashboard(res.dashboard);
+    setSourceErrors(res.sourceErrors ?? []);
   }, [preset, effectiveRole]);
 
   useEffect(() => {
@@ -655,6 +658,22 @@ export default function NewBiDashboardScreen() {
               <Pressable onPress={loadDashboard} style={styles.primaryActionBtn}>
                 <Text style={styles.primaryActionText}>Retry Connection</Text>
               </Pressable>
+            </View>
+          ) : null}
+
+          {/* SOURCE ERRORS: tables that could not be read are named, never shown as zero */}
+          {dashboard && sourceErrors.length > 0 ? (
+            <View style={[styles.stateCard, styles.errorStateCard]}>
+              <Ionicons name="alert-circle-outline" size={24} color={BI_COLORS.crimson} />
+              <Text style={styles.stateTitle}>Some data could not be read</Text>
+              <Text style={styles.stateBody}>
+                Figures that depend on these sources are not reliable and are not shown as zero.
+              </Text>
+              {sourceErrors.map((err) => (
+                <Text key={err.source} style={styles.stateBody}>
+                  {err.source}: {SOURCE_ERROR_LABEL[err.kind]} {err.message ? `(${err.message})` : ''}
+                </Text>
+              ))}
             </View>
           ) : null}
 

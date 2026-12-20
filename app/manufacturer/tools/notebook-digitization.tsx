@@ -19,6 +19,7 @@ import { Button } from '@/components/common/Button';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { useAppStore } from '@/store/useAppStore';
 import { supabase } from '@/lib/supabase';
+import { newMfgBackend } from '@/services/newMfgBackendService';
 import { NotebookDigitizationRecord, NotebookExtractedEntry } from '@/types';
 import {
   computeNotebookSummary,
@@ -156,6 +157,8 @@ export default function NotebookDigitizationScreen() {
     setPageFilter('all');
   };
 
+  const sourceKindRef = React.useRef<'IMAGE_UPLOAD' | 'CAMERA' | 'PDF'>('IMAGE_UPLOAD');
+
   const handleFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -163,6 +166,7 @@ export default function NotebookDigitizationScreen() {
 
     // Route PDF files automatically to the multi-page PDF inspector
     if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+      sourceKindRef.current = 'PDF';
       await handlePdfFileObject(file);
       return;
     }
@@ -484,7 +488,7 @@ export default function NotebookDigitizationScreen() {
     }
   };
 
-  const handleSaveLedger = (approveImmediately: boolean) => {
+  const handleSaveLedger = async (approveImmediately: boolean) => {
     if (entries.length === 0) {
       setOcrError('Add or extract at least one ledger row before saving.');
       return;
@@ -533,6 +537,56 @@ export default function NotebookDigitizationScreen() {
       }).catch(() => {});
     }
     setIsSaved(true);
+    await persistToBackend(approveImmediately);
+  };
+
+  /**
+   * Persists the reviewed rows to Supabase (new_sales_records). Rows are PENDING_VERIFICATION until verified; low-confidence,
+   * date-less or amount-mismatched rows are flagged by the server and are never auto-verified. Only VERIFIED rows feed forecasting.
+   * The bundled sample ledger is a demo image and is never persisted as real sales.
+   */
+  const persistToBackend = async (verifyClean: boolean) => {
+    if (!hasCustomUpload && !selectedPdf) {
+      showToast('Sample ledger is a demo only and was not stored as sales data.');
+      return;
+    }
+    try {
+      const kind = selectedPdf ? 'PDF' : sourceKindRef.current;
+      const sessionId = await newMfgBackend.notebookSessionCreate(kind, fileName, selectedPdf?.pageCount ?? 1);
+      const res = await newMfgBackend.salesImport(
+        sessionId,
+        entries.map((e) => ({
+          serialNo: e.serialNo,
+          date: e.date,
+          productName: e.productName,
+          quantity: e.quantity,
+          unit: e.unit,
+          unitPrice: e.unitPrice,
+          totalAmount: e.totalAmount,
+          customerName: e.customerName,
+          remarks: e.remarks,
+          confidence: e.extractionStatus === 'Needs Review' && e.confidence === 'High' ? 'Medium' : e.confidence,
+          fieldConfidence: (e as any).fieldConfidence ?? {},
+        }))
+      );
+      let verified = 0;
+      if (verifyClean && supabase) {
+        const { data: clean } = await supabase
+          .from('new_sales_records')
+          .select('id')
+          .eq('session_id', sessionId)
+          .eq('status', 'PENDING_VERIFICATION')
+          .eq('needs_review', false);
+        const ids = (clean ?? []).map((r: any) => r.id as string);
+        if (ids.length > 0) verified = await newMfgBackend.salesVerify(ids, false);
+      }
+      showToast(
+        `Stored ${res.inserted} row(s): ${verified} verified, ${res.needsReview} flagged for review, ${res.duplicates} duplicate(s) skipped, ${res.rejected} unusable.`
+      );
+      if (res.needsReview > 0) router.push('/manufacturer/newSalesVerification' as any);
+    } catch (err: any) {
+      showToast(err?.message || 'Could not store the sales rows in Supabase.');
+    }
   };
 
   const handleLoadSavedRecord = (record: NotebookDigitizationRecord) => {
@@ -698,21 +752,30 @@ export default function NotebookDigitizationScreen() {
                 style={{ display: 'none' }}
                 accept="image/*"
                 capture="environment"
-                onChange={handleFileSelected}
+                onChange={(e) => {
+                  sourceKindRef.current = 'CAMERA';
+                  void handleFileSelected(e);
+                }}
               />
               <input
                 type="file"
                 ref={fileInputRef}
                 style={{ display: 'none' }}
                 accept="image/jpeg,image/png,image/webp,image/heic,image/heif"
-                onChange={handleFileSelected}
+                onChange={(e) => {
+                  sourceKindRef.current = 'IMAGE_UPLOAD';
+                  void handleFileSelected(e);
+                }}
               />
               <input
                 type="file"
                 ref={pdfInputRef}
                 style={{ display: 'none' }}
                 accept=".pdf,application/pdf"
-                onChange={handlePdfInputChange}
+                onChange={(e) => {
+                  sourceKindRef.current = 'PDF';
+                  void handlePdfInputChange(e);
+                }}
               />
             </>
           )}

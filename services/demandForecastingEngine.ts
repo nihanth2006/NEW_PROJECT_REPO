@@ -113,6 +113,8 @@ export interface DeduplicationReport {
 }
 
 export interface DemandForecastSummary {
+  /** Products with an unknown pack size. Their jars are excluded from kg totals; never assumed. */
+  unknownPackSizeProducts: string[];
   generatedAt: string;
   safetyStockPct: number;
   forecastMonth1Key: string;
@@ -332,7 +334,8 @@ export function resolveCanonicalProduct(
 ): {
   productId: string;
   canonicalName: string;
-  defaultPackGrams: number;
+  /** null when the pack size is unknown. Such lines are excluded from kg totals and flagged. */
+  defaultPackGrams: number | null;
   approvedRecipe: PickleRecipe | null;
 } {
   const cleaned = normalizeTextKey(rawProductName);
@@ -358,7 +361,7 @@ export function resolveCanonicalProduct(
     return {
       productId: recipeMatch.productId,
       canonicalName: recipeMatch.productName,
-      defaultPackGrams: parseJarGrams(recipeMatch.defaultPackaging?.jarSize || prod?.weightLabel || '500 g'),
+      defaultPackGrams: parseJarGrams(recipeMatch.defaultPackaging?.jarSize || prod?.weightLabel || ''),
       approvedRecipe: approved,
     };
   }
@@ -374,7 +377,7 @@ export function resolveCanonicalProduct(
     return {
       productId: alias.productId,
       canonicalName: approved?.productName ?? alias.canonicalName,
-      defaultPackGrams: parseJarGrams(approved?.defaultPackaging?.jarSize || prod?.weightLabel || '500 g'),
+      defaultPackGrams: parseJarGrams(approved?.defaultPackaging?.jarSize || prod?.weightLabel || ''),
       approvedRecipe: approved,
     };
   }
@@ -389,7 +392,7 @@ export function resolveCanonicalProduct(
     return {
       productId: catProd.id,
       canonicalName: approved?.productName ?? catProd.name,
-      defaultPackGrams: parseJarGrams(catProd.weightLabel || '500 g'),
+      defaultPackGrams: parseJarGrams(catProd.weightLabel || ''),
       approvedRecipe: approved,
     };
   }
@@ -398,7 +401,7 @@ export function resolveCanonicalProduct(
   return {
     productId: `custom-${cleaned.replace(/\s+/g, '-') || 'pickle'}`,
     canonicalName: fallbackName,
-    defaultPackGrams: 500,
+    defaultPackGrams: null,
     approvedRecipe: null,
   };
 }
@@ -427,8 +430,8 @@ export function convertQuantityToKg(
   quantity: number,
   unit: string,
   productNameOrSizeLabel: string,
-  fallbackPackGrams: number = 500
-): { quantityKg: number; conversionNote: string; packGramsUsed: number } {
+  fallbackPackGrams: number | null = null
+): { quantityKg: number; conversionNote: string; packGramsUsed: number | null; packSizeUnknown: boolean } {
   const safeQty = Math.max(0, Number(quantity) || 0);
   const u = (unit || '').trim().toLowerCase();
 
@@ -437,6 +440,7 @@ export function convertQuantityToKg(
       quantityKg: roundQty(safeQty),
       conversionNote: `${safeQty} kg (native kg)`,
       packGramsUsed: 1000,
+      packSizeUnknown: false,
     };
   }
   if (u === 'g' || u === 'gm' || u === 'gms' || u === 'gram' || u === 'grams') {
@@ -445,6 +449,7 @@ export function convertQuantityToKg(
       quantityKg: kg,
       conversionNote: `${safeQty} g ÷ 1000 = ${kg} kg`,
       packGramsUsed: 1,
+      packSizeUnknown: false,
     };
   }
   if (u === 'l' || u === 'ltr' || u === 'litre' || u === 'liter' || u === 'litres') {
@@ -452,6 +457,7 @@ export function convertQuantityToKg(
       quantityKg: roundQty(safeQty),
       conversionNote: `${safeQty} L ≈ ${roundQty(safeQty)} kg batch equivalent`,
       packGramsUsed: 1000,
+      packSizeUnknown: false,
     };
   }
   if (u === 'ml') {
@@ -460,18 +466,28 @@ export function convertQuantityToKg(
       quantityKg: kg,
       conversionNote: `${safeQty} ml ÷ 1000 ≈ ${kg} kg`,
       packGramsUsed: 1,
+      packSizeUnknown: false,
     };
   }
 
   // Container / count units: jars, bottles, packs, tins, units, etc.
   const embeddedGrams = extractPackGramsFromText(productNameOrSizeLabel);
   const packGrams = embeddedGrams ?? fallbackPackGrams;
-  const kg = roundQty(safeQty * (packGrams / 1000));
   const unitLabel = u || 'jars';
+  if (packGrams == null) {
+    return {
+      quantityKg: 0,
+      conversionNote: `${safeQty} ${unitLabel}: pack size unknown, excluded from kg totals`,
+      packGramsUsed: null,
+      packSizeUnknown: true,
+    };
+  }
+  const kg = roundQty(safeQty * (packGrams / 1000));
   return {
     quantityKg: kg,
     conversionNote: `${safeQty} ${unitLabel} × ${packGrams} g = ${kg} kg`,
     packGramsUsed: packGrams,
+    packSizeUnknown: false,
   };
 }
 
@@ -637,6 +653,8 @@ export function buildDemandForecastReport(params: {
   const seenFingerprints = new Set<string>();
   const seenRowSignatures = new Set<string>();
   const normalizedLines: NormalizedSalesLine[] = [];
+  // Products whose pack size is unknown. Their jars are excluded from kg totals and reported.
+  const unknownPackProducts = new Set<string>();
   const auditNotes: string[] = [];
 
   let duplicateNotebooksSkipped = 0;
@@ -691,6 +709,7 @@ export function buildDemandForecastReport(params: {
       }
       seenRowSignatures.add(sig);
 
+      if (conv.packSizeUnknown) unknownPackProducts.add(resolved.canonicalName);
       nbRowsUsed += 1;
       nbTotalKg = roundQty(nbTotalKg + conv.quantityKg);
       nbTotalSales = roundQty(nbTotalSales + amount);
@@ -757,6 +776,7 @@ export function buildDemandForecastReport(params: {
         item.sizeLabel || item.name,
         resolved.defaultPackGrams
       );
+      if (conv.packSizeUnknown) unknownPackProducts.add(resolved.canonicalName);
       const lineTotal = roundQty((Number(item.unitPrice) || 0) * (Number(item.quantity) || 0));
 
       if (isPendingOrder) {
@@ -874,7 +894,12 @@ export function buildDemandForecastReport(params: {
     productsWithManagedLots.add(lot.productId);
     if (lot.status === 'Released' || lot.status === 'Published') {
       const remJars = getRemainingJarsInLot(lot);
-      const kg = roundQty((remJars * parseJarGrams(lot.jarSize)) / 1000);
+      const packGrams = parseJarGrams(lot.jarSize);
+      if (packGrams == null) {
+        unknownPackProducts.add(lot.productName || lot.productId);
+        continue;
+      }
+      const kg = roundQty((remJars * packGrams) / 1000);
       finishedLotKgByProduct.set(
         lot.productId,
         roundQty((finishedLotKgByProduct.get(lot.productId) ?? 0) + kg)
@@ -890,7 +915,12 @@ export function buildDemandForecastReport(params: {
     );
     if (productsWithManagedLots.has(resolved.productId)) continue;
     const unreservedJars = Math.max(0, (fg.inStockJars || 0) - (fg.reservedJars || 0));
-    const kg = roundQty((unreservedJars * parseJarGrams(fg.jarSize)) / 1000);
+    const packGrams = parseJarGrams(fg.jarSize);
+    if (packGrams == null) {
+      unknownPackProducts.add(resolved.canonicalName);
+      continue;
+    }
+    const kg = roundQty((unreservedJars * packGrams) / 1000);
     finishedLotKgByProduct.set(
       resolved.productId,
       roundQty((finishedLotKgByProduct.get(resolved.productId) ?? 0) + kg)
@@ -1148,6 +1178,7 @@ export function buildDemandForecastReport(params: {
 
   return {
     generatedAt: new Date().toISOString(),
+    unknownPackSizeProducts: Array.from(unknownPackProducts).sort(),
     safetyStockPct,
     forecastMonth1Key,
     forecastMonth1Label,

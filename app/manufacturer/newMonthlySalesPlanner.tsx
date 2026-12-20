@@ -1,7 +1,7 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { Image } from 'expo-image';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useFocusEffect, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Burgundy, Fonts, Radii, Shadows, WebGlassStyle } from '@/constants/theme';
 import { BurgundyCanvas } from '@/components/common/BurgundyCanvas';
@@ -13,53 +13,71 @@ import { Button } from '@/components/common/Button';
 import { useAppStore } from '@/store/useAppStore';
 import { buildMonthlySalesPlannerReport } from '@/services/newMonthlySalesPlannerService';
 import { formatINR } from '@/utils/format';
+import {
+  failedForecastSources,
+  loadManufacturerForecastInputs,
+  type ManufacturerForecastInputs,
+} from '@/services/newManufacturerForecastInputService';
+import { SOURCE_ERROR_LABEL } from '@/services/newSupabaseErrorKind';
 
 export default function NewMonthlySalesPlannerScreen() {
   const router = useRouter();
   const showToast = useAppStore((s) => s.showToast);
-  const digitizedNotebooks = useAppStore((s) => s.digitizedNotebooks);
-  const customerOrders = useAppStore((s) => s.customerOrders);
-  const customerProducts = useAppStore((s) => s.customerProducts);
-  const pickleRecipes = useAppStore((s) => s.pickleRecipes);
-  const prefillBatchDraftFromForecast = useAppStore((s) => s.prefillBatchDraftFromForecast);
+  // Inputs come from the authoritative new_* tables; no store mock data is read here.
+  const [inputs, setInputs] = useState<ManufacturerForecastInputs | null>(null);
+  const [inputsLoading, setInputsLoading] = useState<boolean>(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [horizonMonths, setHorizonMonths] = useState<number>(4);
   const [selectedProductSummary, setSelectedProductSummary] = useState<any | null>(null);
   const [showDirectoryModal, setShowDirectoryModal] = useState(false);
 
+  const loadAll = useCallback(async () => {
+    setInputsLoading(true);
+    try {
+      setInputs(await loadManufacturerForecastInputs());
+      setLoadError(null);
+    } catch (e: any) {
+      setLoadError(e?.message ?? 'Could not load planner data.');
+    } finally {
+      setInputsLoading(false);
+    }
+  }, []);
+  useFocusEffect(useCallback(() => { void loadAll(); }, [loadAll]));
+
+  const failedSources = inputs ? failedForecastSources(inputs) : [];
+  const inputsReady = inputs !== null && failedSources.length === 0;
+
   const plannerReport = useMemo(
     () =>
-      buildMonthlySalesPlannerReport({
-        digitizedNotebooks,
-        customerOrders,
-        customerProducts,
-        horizonMonths,
-      }),
-    [digitizedNotebooks, customerOrders, customerProducts, horizonMonths]
+      inputsReady && inputs
+        ? buildMonthlySalesPlannerReport({
+            digitizedNotebooks: inputs.verifiedSales.ok ? inputs.verifiedSales.data : [],
+            customerOrders: inputs.orders.ok ? inputs.orders.data : [],
+            customerProducts: inputs.products.ok ? inputs.products.data : [],
+            horizonMonths,
+          })
+        : null,
+    [inputsReady, inputs, horizonMonths]
   );
 
   const handlePlanProduction = (pickleName: string, recommendedKg: number) => {
-    const recipe = pickleRecipes.find(
+    if (!(recommendedKg > 0)) {
+      showToast(`No recommended quantity for ${pickleName} in the verified sales data.`);
+      return;
+    }
+    const recipes = inputs?.recipes.ok ? inputs.recipes.data : [];
+    const recipe = recipes.find(
       (r) => r.productName.toLowerCase() === pickleName.toLowerCase() && r.approvalStatus === 'Approved'
-    ) || pickleRecipes[0];
+    );
 
     if (!recipe) {
       showToast(`No Approved recipe found for ${pickleName}. Please approve a recipe first.`);
       return;
     }
 
-    const res = prefillBatchDraftFromForecast({
-      productId: recipe.productId,
-      recipeId: recipe.id,
-      recommendedKg: recommendedKg > 0 ? recommendedKg : 500,
-      forecastSummaryNote: `Monthly Planner recommendation for ${pickleName} (${recommendedKg} kg)`,
-    });
-
-    if (!res.ok) {
-      showToast(res.error || 'Failed to prefill production batch.');
-      return;
-    }
-
+    // Recommendation is shown, not carried into a batch automatically; the quantity is entered at start.
+    showToast(`Recommended ${recommendedKg} kg of ${pickleName}. Enter it when starting production.`);
     router.push('/manufacturer/newProductionManagement' as any);
   };
 
@@ -67,6 +85,7 @@ export default function NewMonthlySalesPlannerScreen() {
     <BurgundyCanvas style={styles.root}>
       <TopBar title="Monthly Sales & Production Planner" showBack />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
+        {plannerReport ? (<>
         {/* HERO BANNER CARD */}
         <View style={[styles.heroCard, WebGlassStyle.elevated(24)]}>
           <FrostedBackdrop intensity={28} variant="elevated" highlightOpacity={0.24} />
@@ -90,25 +109,25 @@ export default function NewMonthlySalesPlannerScreen() {
               <Ionicons name="bar-chart-outline" size={16} color={Burgundy.goldLight} />
               <Text style={styles.metricLbl}>Total Sales</Text>
               <Text style={styles.metricVal}>
-                {plannerReport.totalHistoricalSalesKg > 0 ? `${plannerReport.totalHistoricalSalesKg.toLocaleString('en-IN')} kg` : '1,028 kg'}
+                {plannerReport?.totalHistoricalSalesKg.toLocaleString('en-IN') ?? '—'} kg
               </Text>
             </View>
             <View style={styles.metricTile}>
               <Ionicons name="trophy-outline" size={16} color={Burgundy.goldLight} />
               <Text style={styles.metricLbl}>Best-Selling</Text>
               <Text style={styles.metricVal} numberOfLines={1}>
-                {plannerReport.bestSellingPickleName || 'Avakaya Mango'}
+                {plannerReport?.bestSellingPickleName || '—'}
               </Text>
             </View>
             <View style={styles.metricTile}>
               <Ionicons name="calendar-outline" size={16} color={Burgundy.goldLight} />
               <Text style={styles.metricLbl}>Highest-Demand</Text>
-              <Text style={styles.metricVal} numberOfLines={1}>May 2025</Text>
+              <Text style={styles.metricVal} numberOfLines={1}>{plannerReport?.highestDemandMonthLabel || '—'}</Text>
             </View>
             <View style={styles.metricTile}>
               <Ionicons name="cube-outline" size={16} color={Burgundy.goldLight} />
               <Text style={styles.metricLbl}>Products Analyzed</Text>
-              <Text style={styles.metricVal}>{plannerReport.productsAnalyzedCount || 8}</Text>
+              <Text style={styles.metricVal}>{plannerReport?.productsAnalyzedCount ?? '—'}</Text>
             </View>
           </View>
         </View>
@@ -145,23 +164,27 @@ export default function NewMonthlySalesPlannerScreen() {
 
         {/* MONTHLY RECOMMENDATION CARDS */}
         <View style={styles.list}>
-          {plannerReport.monthlyRecommendations.map((rec, index) => {
-            const topPickle = rec.topPickles[0] || {
-              productName: 'Garlic Pickle',
-              totalKg: 157,
-              demandLevel: 'High Demand',
-            };
+          {plannerReport?.monthlyRecommendations.map((rec) => {
+            const topPickle = rec.topPickles[0];
             const parts = rec.monthLabel.split(' ');
-            const monthAbbr = parts[0] ? parts[0].substring(0, 3).toUpperCase() : 'JAN';
-            const yearStr = parts[1] || '2027';
+            const monthAbbr = parts[0] ? parts[0].substring(0, 3).toUpperCase() : '—';
+            const yearStr = parts[1] ?? '';
+            if (!topPickle) {
+              return (
+                <View key={rec.monthKey} style={[styles.recCard, WebGlassStyle.card(20)]}>
+                  <FrostedBackdrop intensity={22} variant="default" highlightOpacity={0.2} />
+                  <Text style={styles.salesMeta}>No verified sales history supports a recommendation for {rec.monthLabel}.</Text>
+                </View>
+              );
+            }
 
             return (
               <Pressable
                 key={rec.monthKey}
                 onPress={() => {
-                  const summary = plannerReport.productSummaries.find(
+                  const summary = plannerReport?.productSummaries.find(
                     (p) => p.productName.toLowerCase() === topPickle.productName.toLowerCase()
-                  ) || plannerReport.productSummaries[0];
+                  );
                   if (summary) setSelectedProductSummary(summary);
                 }}
                 style={({ pressed }) => [styles.recCard, WebGlassStyle.card(20), pressed && styles.pressed]}
@@ -199,7 +222,7 @@ export default function NewMonthlySalesPlannerScreen() {
                       </View>
                     </View>
                     <Text style={styles.salesMeta}>
-                      Historical {parts[0] || 'Monthly'} sales: <Text style={{ color: Burgundy.cream }}>{topPickle.totalKg} kg</Text> | {10 + index * 2} entries
+                      Historical {parts[0] || 'Monthly'} sales: <Text style={{ color: Burgundy.cream }}>{topPickle.totalKg} kg</Text>
                     </Text>
                     <Text style={styles.recText} numberOfLines={2}>
                       <Text style={{ fontFamily: Fonts.sansBold, color: Burgundy.goldLight }}>Recommendation: </Text>
@@ -300,7 +323,7 @@ export default function NewMonthlySalesPlannerScreen() {
                       const name = selectedProductSummary.productName;
                       const kg = Math.round(selectedProductSummary.totalKg / 4);
                       setSelectedProductSummary(null);
-                      handlePlanProduction(name, kg > 0 ? kg : 500);
+                      handlePlanProduction(name, kg);
                     }}
                   />
                 </ScrollView>
@@ -331,7 +354,7 @@ export default function NewMonthlySalesPlannerScreen() {
               </View>
 
               <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ gap: 8, maxHeight: 400 }}>
-                {plannerReport.productSummaries.map((ps) => (
+                {plannerReport?.productSummaries.map((ps) => (
                   <Pressable
                     key={ps.productId}
                     onPress={() => {
@@ -354,6 +377,22 @@ export default function NewMonthlySalesPlannerScreen() {
             </Pressable>
           </Pressable>
         </Modal>
+        </>) : (
+          <View style={[styles.periodBox, WebGlassStyle.card(20)]}>
+            <FrostedBackdrop intensity={22} variant="default" highlightOpacity={0.2} />
+            {inputsLoading || inputs === null ? (
+              <Text style={styles.periodLabel}>Loading verified sales data…</Text>
+            ) : (
+              <>
+                <Text style={styles.periodLabel}>Planner not calculated: these data sources could not be read. No quantities have been estimated in their place.</Text>
+                {failedSources.map((err) => (
+                  <Text key={err.source} style={styles.periodLabel}>{err.source} — {SOURCE_ERROR_LABEL[err.kind]}{err.message ? ` (${err.message})` : ''}</Text>
+                ))}
+              </>
+            )}
+            {loadError ? <Text style={styles.periodLabel}>{loadError}</Text> : null}
+          </View>
+        )}
       </ScrollView>
     </BurgundyCanvas>
   );

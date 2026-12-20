@@ -318,7 +318,7 @@ export default function ManufacturerOnboardingStatusScreen() {
                     <Text style={styles.auditTime}>{formatDateTime(log.createdAt)}</Text>
                   </View>
                   <Text style={styles.auditMeta}>
-                    Actor: {log.actorRole === 'admin' ? 'PicklePro Admin' : 'Manufacturer'}
+                    Actor: {log.actorRole === 'admin' ? `PicklePro Admin${log.actorName ? ` · ${log.actorName}` : ''}` : 'Manufacturer'}
                     {log.toStatus ? ` · Status → ${log.toStatus}` : ''}
                   </Text>
                   {Boolean(log.note) && <Text style={styles.auditNote}>{log.note}</Text>}

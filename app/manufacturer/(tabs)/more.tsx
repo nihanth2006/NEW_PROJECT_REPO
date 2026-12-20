@@ -23,7 +23,7 @@ export default function ManufacturerMoreScreen() {
   const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
 
   const isAdmin = Boolean(customerUser?.isAdmin || customerUser?.role === 'admin');
-  const orgName = manufacturerProfile?.companyName || 'Sri Lakshmi Foods';
+  const orgName = manufacturerProfile?.companyName || 'Your business';
   const orgOwner =
     manufacturerProfile?.contactPersonName ||
     manufacturerProfile?.fullName ||
@@ -81,13 +81,6 @@ export default function ManufacturerMoreScreen() {
       testID: 'more-recipe-management-btn',
     },
     {
-      icon: 'git-branch-outline',
-      title: 'Recipe Version History',
-      sub: 'Audit historical recipe revisions & create new QA versions',
-      route: '/manufacturer/newRecipeVersion',
-      testID: 'more-recipe-version-btn',
-    },
-    {
       icon: 'shield-checkmark-outline',
       title: 'Batch Recipe Verification',
       sub: 'Complete mandatory pre-production recipe gate & verify batch',
@@ -137,6 +130,12 @@ export default function ManufacturerMoreScreen() {
       route: '/manufacturer/newOpenRequests',
     },
     {
+      icon: 'calculator-outline',
+      title: 'Material Requirements (MRP)',
+      sub: 'Raw material needed for a production plan vs usable stock and inbound POs',
+      route: '/manufacturer/newMrpPlanner',
+    },
+    {
       icon: 'clipboard-outline',
       title: 'My Ingredient Requests',
       sub: 'Track submitted Supplier Hub enquiries & reservations',
@@ -158,6 +157,24 @@ export default function ManufacturerMoreScreen() {
 
   const reportsAndAccountItems: MoreMenuItem[] = [
     {
+      icon: 'document-text-outline',
+      title: 'Business Reports',
+      sub: 'Purchasing, receiving, production, QC, cost, sales and outlets for a date range',
+      route: '/manufacturer/newManufacturerReports',
+    },
+    {
+      icon: 'cube-outline',
+      title: 'Opening Stock',
+      sub: 'Record counted raw-material stock (evidence required, price optional)',
+      route: '/manufacturer/newOpeningStock',
+    },
+    {
+      icon: 'pricetags-outline',
+      title: 'Packaging & Labour Costs',
+      sub: 'Enter actual costs with evidence for products assigned to you',
+      route: '/manufacturer/newProductCostInputs',
+    },
+    {
       icon: 'bar-chart-outline',
       title: 'Outlet Sales & Performance Reports',
       sub: 'View retail packet revenue, settlement history & stock reports',
@@ -171,6 +188,30 @@ export default function ManufacturerMoreScreen() {
             sub: 'Assign orders with unmapped products to verified Approved Manufacturers',
             route: '/manufacturer/newAdminOrderRouting',
             testID: 'admin-unmapped-routing-btn',
+          },
+          {
+            icon: 'git-network-outline' as const,
+            title: 'Product Assignments',
+            sub: 'Assign each pickle to an approved manufacturer (super admin)',
+            route: '/manufacturer/newAdminProductMapping',
+          },
+          {
+            icon: 'flask-outline' as const,
+            title: 'Recipe Review & Validation',
+            sub: 'Approve or reject recipes, record validated shelf life and maturation with evidence',
+            route: '/manufacturer/newAdminRecipeReview',
+          },
+          {
+            icon: 'checkmark-done-outline' as const,
+            title: 'Business Data Readiness',
+            sub: 'All products: validation, manufacturer, recipe, costs and stock status',
+            route: '/manufacturer/newAdminBusinessReadiness',
+          },
+          {
+            icon: 'stats-chart-outline' as const,
+            title: 'Platform Analytics',
+            sub: 'Users, sales, verification and performance (super admin only)',
+            route: '/manufacturer/newAdminAnalytics',
           },
           {
             icon: 'shield-checkmark-outline' as const,

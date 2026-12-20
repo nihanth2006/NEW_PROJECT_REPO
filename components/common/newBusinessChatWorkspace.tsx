@@ -53,7 +53,10 @@ import {
   normalizeSupplierPaymentStatus,
   type SupplierPaymentRequestRecord,
 } from '@/services/newSupplierPaymentRules';
-import { newSupplierPaymentService } from '@/services/newSupplierPaymentService';
+import {
+  newSupplierPaymentService,
+  type ConversationPurchaseOrderState,
+} from '@/services/newSupplierPaymentService';
 
 export interface BusinessChatWorkspaceProps {
   role: ChatParticipantRole;
@@ -110,6 +113,8 @@ export function NewBusinessChatWorkspace(props: BusinessChatWorkspaceProps) {
   const [paymentRequestsMap, setPaymentRequestsMap] = useState<
     Record<string, SupplierPaymentRequestRecord>
   >({});
+  const [poStates, setPoStates] = useState<ConversationPurchaseOrderState[]>([]);
+  const [razorpayAvailable, setRazorpayAvailable] = useState(false);
   const [hasMore, setHasMore] = useState(false);
   const [nextCursor, setNextCursor] = useState<ChatPaginationCursor | null>(null);
   const [loading, setLoading] = useState(true);
@@ -160,6 +165,15 @@ export function NewBusinessChatWorkspace(props: BusinessChatWorkspaceProps) {
       return next;
     });
   }, []);
+
+  // Purchase-order payment state for quotation cards (DB state via new-b2b-payments `data`, RLS-scoped).
+  const refreshPoStates = useCallback(async (convId: string) => {
+    const res = await newSupplierPaymentService.getConversationPurchaseOrders(convId).catch(() => null);
+    if (!res?.ok) return;
+    setPoStates(res.purchaseOrders);
+    setRazorpayAvailable(res.razorpayMode === 'test' || res.razorpayMode === 'live');
+    upsertPaymentRequestsList(res.paymentRequests);
+  }, [upsertPaymentRequestsList]);
 
   const fetchLatestPage = useCallback(
     async (convId: string, scrollToEndAfter: boolean = false) => {
@@ -299,10 +313,15 @@ export function NewBusinessChatWorkspace(props: BusinessChatWorkspaceProps) {
   const activeConvId = conversation?.id || paramConversationId;
   useEffect(() => {
     if (!activeConvId) return;
+    refreshPoStates(activeConvId);
 
     const unsubscribe = newBusinessChatService.subscribeToConversation(activeConvId, {
       onMessage: (incoming) => {
         setMessages((prev) => mergeAndDedupeMessages(prev, [incoming]));
+        // Quotation accepted (PO created), payment opened, or payment verified (system message): refresh PO state.
+        if (incoming.quotationId || incoming.messageType === 'payment_request' || incoming.messageType === 'system') {
+          refreshPoStates(activeConvId);
+        }
         if (incoming.quotationId) {
           newBusinessChatService.getQuotations(activeConvId).then(upsertQuotationsList);
         }
@@ -320,6 +339,7 @@ export function NewBusinessChatWorkspace(props: BusinessChatWorkspaceProps) {
       },
       onQuotation: (quote) => {
         upsertQuotationsList([quote]);
+        if (quote.status === 'Accepted') refreshPoStates(activeConvId);
       },
       onPaymentRequest: (payReq) => {
         upsertPaymentRequestsList([payReq]);
@@ -340,7 +360,7 @@ export function NewBusinessChatWorkspace(props: BusinessChatWorkspaceProps) {
       unsubscribe();
       clearInterval(fallbackTimer);
     };
-  }, [activeConvId, fetchLatestPage, upsertQuotationsList, upsertPaymentRequestsList]);
+  }, [activeConvId, fetchLatestPage, upsertQuotationsList, upsertPaymentRequestsList, refreshPoStates]);
 
   // Clean up object preview URL on unmount
   useEffect(() => {
@@ -624,6 +644,38 @@ export function NewBusinessChatWorkspace(props: BusinessChatWorkspaceProps) {
       }
     } finally {
       setPaymentBusyId(null);
+    }
+  };
+
+  // One-tap Pay Now on an accepted quotation: the server creates/reuses the Razorpay order for the PO total.
+  const handlePayNowForPo = async (po: ConversationPurchaseOrderState) => {
+    if (role !== 'manufacturer' || paymentBusyId) return;
+    setPaymentBusyId(po.id);
+    try {
+      const result = await newSupplierPaymentService.payNow({
+        orderId: po.id,
+        prefill: {
+          name: manufacturerProfile?.companyName || manufacturerProfile?.fullName || customerUser?.fullName || undefined,
+          email: customerUser?.email || undefined,
+          contact: customerUser?.mobile || undefined,
+        },
+      });
+      if (result.paymentRequest) upsertPaymentRequestsList([result.paymentRequest]);
+      if (result.ok && result.alreadyPaid) {
+        showToast(`${po.poNumber} is already paid.`);
+      } else if (result.ok) {
+        showToast(`Payment verified by Razorpay for ${po.poNumber}. The supplier can now dispatch.`);
+      } else if (result.cancelled) {
+        showToast(result.error || 'Payment cancelled. You were not charged.');
+      } else {
+        showToast(result.error || 'Payment was not verified. The order is still unpaid.');
+      }
+    } finally {
+      setPaymentBusyId(null);
+      if (conversation?.id) {
+        refreshPoStates(conversation.id);
+        fetchLatestPage(conversation.id, false);
+      }
     }
   };
 
@@ -990,6 +1042,16 @@ export function NewBusinessChatWorkspace(props: BusinessChatWorkspaceProps) {
                       onManufacturerAccept={(q) => setAcceptConfirmQuote(q)}
                       onManufacturerNegotiate={(q) => handleQuotationAction(q, 'Negotiating')}
                       onManufacturerReject={(q) => setRejectConfirmQuote(q)}
+                      purchaseOrder={
+                        poStates.find(
+                          (p) =>
+                            p.quotationId === hydratedQuote.id ||
+                            p.id === hydratedQuote.linkedPurchaseOrderId
+                        ) ?? null
+                      }
+                      razorpayAvailable={razorpayAvailable}
+                      payBusy={Boolean(paymentBusyId)}
+                      onManufacturerPayNow={handlePayNowForPo}
                       onViewPurchaseOrder={() =>
                         router.push(
                           role === 'manufacturer'

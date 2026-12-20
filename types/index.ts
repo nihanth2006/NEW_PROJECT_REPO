@@ -43,6 +43,13 @@ export interface SupplierProfile {
   fssaiOrRegNo?: string;
   docsVerified?: boolean;
   description?: string;
+  /** Server verification status (DRAFT, PENDING, UNDER_REVIEW, APPROVED, REJECTED, RESUBMISSION_REQUIRED, SUSPENDED). */
+  applicationStatus?: string;
+  rejectionReason?: string;
+  requestedDocsNote?: string;
+  gstin?: string;
+  panNumber?: string;
+  submittedAt?: string;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -1005,6 +1012,8 @@ export interface ManufacturerAuditLog {
   manufacturerId: string;
   actorUserId?: string;
   actorRole: 'manufacturer' | 'admin';
+  /** Display name of the person who acted (identifies the deciding administrator). */
+  actorName?: string;
   action: string;
   fromStatus?: string;
   toStatus?: string;

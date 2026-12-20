@@ -10,7 +10,6 @@ import { StatusBadge } from '@/components/common/StatusBadge';
 import { SectionTitle } from '@/components/common/SectionTitle';
 import { Button } from '@/components/common/Button';
 import { newBatchService } from '@/services/newBatchService';
-import { useAppStore } from '@/store/useAppStore';
 import { formatINR } from '@/utils/format';
 
 export default function NewBatchDetailsScreen() {
@@ -35,8 +34,6 @@ export default function NewBatchDetailsScreen() {
   }>();
 
   const paramBatchId = typeof params.batchId === 'string' ? params.batchId.trim() : '';
-  const storeBatches = useAppStore((s) => s.batches);
-  const storeMatch = storeBatches.find((b) => b.id === paramBatchId);
 
   const [dbBatch, setDbBatch] = useState<any | null>(null);
   const [loading, setLoading] = useState<boolean>(Boolean(paramBatchId));
@@ -62,75 +59,39 @@ export default function NewBatchDetailsScreen() {
     };
   }, [paramBatchId]);
 
-  const resolvedBatchId = dbBatch?.batch_id || storeMatch?.id || paramBatchId;
-  const productName =
-    dbBatch?.pickle_name ||
-    storeMatch?.productName ||
-    (typeof params.productName === 'string' && params.productName) ||
-    'Pickle Production Batch';
-  const recipeId =
-    dbBatch?.recipe_id ||
-    storeMatch?.recipeId ||
-    (typeof params.recipeId === 'string' && params.recipeId) ||
-    'Standard Master Recipe';
-  const recipeVersion =
-    dbBatch?.recipe_version ||
-    storeMatch?.recipeVersion ||
-    (typeof params.recipeVersion === 'string' && params.recipeVersion) ||
-    'Recipe v1.0';
-  const targetKg =
-    Number(dbBatch?.target_kg ?? storeMatch?.targetKg ?? params.targetKg) || 0;
-  const packageGrams =
-    Number(dbBatch?.package_grams ?? params.packageGrams) || 500;
-  const finishedJars =
-    Number(dbBatch?.finished_jars ?? params.finishedJars) ||
-    (targetKg > 0 && packageGrams > 0 ? Math.floor((targetKg * 1000) / packageGrams) : 0);
-  const manufacturingLocation =
-    dbBatch?.manufacturing_location ||
-    storeMatch?.productionLocation ||
-    (typeof params.manufacturingLocation === 'string' && params.manufacturingLocation) ||
-    'Jeedimetla Plant, Hyderabad';
-  const verifiedBy =
-    dbBatch?.verified_by ||
-    storeMatch?.operator ||
-    (typeof params.verifiedBy === 'string' && params.verifiedBy) ||
-    'Manufacturer Supervisor';
-  const approvalNotes =
-    dbBatch?.approval_notes ||
-    storeMatch?.productionNotes ||
-    (typeof params.approvalNotes === 'string' ? params.approvalNotes : '');
-  const statusLabel = dbBatch?.status || storeMatch?.status || 'VERIFIED_AND_STARTED';
-  const createdTimestamp =
-    dbBatch?.verified_date || dbBatch?.created_at
-      ? new Date(dbBatch.verified_date || dbBatch.created_at).toLocaleString()
-      : storeMatch?.startedAt || 'Just created';
+  // Every value comes from the batch row. A missing value shows as a dash, never a default.
+  const dash = '—';
+  const resolvedBatchId = dbBatch?.batch_code || paramBatchId;
+  const productName = dbBatch?.pickle_name || dash;
+  const recipeId = dbBatch?.recipe_id || dash;
+  const recipeVersion = dbBatch?.recipe_snapshot_id ? `Snapshot ${String(dbBatch.recipe_snapshot_id).slice(0, 8)}` : dash;
+  const targetKg = Number(dbBatch?.target_kg) || 0;
+  const producedKg = dbBatch?.produced_kg == null ? null : Number(dbBatch.produced_kg);
+  const manufacturingLocation = dbBatch?.manufacturing_location || dash;
+  const verifiedBy = dash;
+  const approvalNotes = dbBatch?.approval_notes || '';
+  const statusLabel = dbBatch?.status || dash;
+  const createdTimestamp = dbBatch?.created_at ? new Date(dbBatch.created_at).toLocaleString() : dash;
+  const isSupabaseSynced = Boolean(dbBatch?.persistedToSupabase);
 
-  const totalProductionCost =
-    Number(dbBatch?.total_production_cost ?? params.totalProductionCost) || 0;
-  const costPerJar = Number(dbBatch?.cost_per_jar ?? params.costPerJar) || 0;
-  const selectedMarginPct =
-    Number(dbBatch?.selected_margin_pct ?? params.selectedMarginPct) || 0;
-  const recommendedSellingPricePerJar =
-    Number(dbBatch?.recommended_selling_price_per_jar ?? params.recommendedSellingPricePerJar) ||
-    0;
+  const ingredients: any[] = Array.isArray(dbBatch?.ingredient_snapshot) ? dbBatch.ingredient_snapshot : [];
 
-  const isSupabaseSynced =
-    Boolean(dbBatch?.persistedToSupabase) || params.persistedToSupabase === '1';
-
-  const ingredients: any[] = Array.isArray(dbBatch?.ingredient_snapshot)
-    ? dbBatch.ingredient_snapshot
-    : (storeMatch?.lotsUsed || []).map((l, idx) => ({
-        id: `lot-${idx}`,
-        name: l.ingredient,
-        quantity: l.quantityLabel,
-        unit: '',
-        supplier: l.lotId,
-      }));
-
-  const validations = storeMatch?.validations || [
-    { id: 'v1', title: 'Recipe & Yield Verified', detail: `${recipeVersion} · ${targetKg} kg`, status: 'PASS' },
-    { id: 'v2', title: 'Batch Snapshot Logged', detail: isSupabaseSynced ? 'Synced to Supabase' : 'Saved locally', status: 'PASS' },
-  ];
+  const validations = dbBatch
+    ? [
+        {
+          id: 'v1',
+          title: 'Raw stock consumed through ledger',
+          detail: ingredients.length > 0 ? `${ingredients.length} lot allocation(s) recorded` : 'No lot allocations recorded',
+          status: ingredients.length > 0 ? 'PASS' : 'NOT CHECKED',
+        },
+        {
+          id: 'v2',
+          title: 'Batch status',
+          detail: statusLabel,
+          status: 'PASS',
+        },
+      ]
+    : [];
 
   const handleSafeBack = () => {
     if (router.canGoBack()) {
@@ -144,7 +105,7 @@ export default function NewBatchDetailsScreen() {
     <BurgundyCanvas style={styles.root}>
       <TopBar title="Batch Details" showBack onBack={handleSafeBack} />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {loading && !dbBatch && !storeMatch ? (
+        {loading && !dbBatch ? (
           <View style={styles.centerBox}>
             <ActivityIndicator color={Burgundy.goldLight} />
             <Text style={styles.loadingText}>Loading batch details...</Text>
@@ -154,7 +115,7 @@ export default function NewBatchDetailsScreen() {
             <FrostedBackdrop intensity={24} />
             <Text style={styles.title}>Batch ID Missing</Text>
             <Text style={styles.subText}>
-              Select a batch from Verified Batches or create one from the Recipe Cost Simulator.
+              Select a batch from Verified Batches.
             </Text>
             <Button
               title="Open Recipe Cost Simulator"
@@ -187,22 +148,16 @@ export default function NewBatchDetailsScreen() {
                 <Text style={styles.detailLabel}>Recipe ID</Text>
                 <Text style={styles.detailVal}>{recipeId}</Text>
               </View>
-              <View style={styles.detailRow}>
-                <Text style={styles.detailLabel}>Recipe Version</Text>
-                <Text style={styles.detailVal}>{recipeVersion}</Text>
-              </View>
               {targetKg > 0 && (
                 <View style={styles.detailRow}>
                   <Text style={styles.detailLabel}>Target Batch Yield</Text>
                   <Text style={styles.detailVal}>{targetKg} kg</Text>
                 </View>
               )}
-              {finishedJars > 0 && (
+              {producedKg != null && (
                 <View style={styles.detailRow}>
-                  <Text style={styles.detailLabel}>Expected Packaging Output</Text>
-                  <Text style={styles.detailVal}>
-                    {finishedJars} jars ({packageGrams}g)
-                  </Text>
+                  <Text style={styles.detailLabel}>Produced Quantity</Text>
+                  <Text style={styles.detailVal}>{producedKg} kg</Text>
                 </View>
               )}
               <View style={styles.detailRow}>
@@ -220,33 +175,6 @@ export default function NewBatchDetailsScreen() {
                 </View>
               )}
             </View>
-
-            {totalProductionCost > 0 && (
-              <>
-                <SectionTitle title="Batch Costing & Selling Margin" />
-                <View style={[styles.card, WebGlassStyle.card(20)]}>
-                  <FrostedBackdrop intensity={22} />
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Total Production Cost</Text>
-                    <Text style={styles.detailVal}>{formatINR(totalProductionCost)}</Text>
-                  </View>
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Cost Per Jar</Text>
-                    <Text style={styles.detailVal}>{formatINR(costPerJar)}</Text>
-                  </View>
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Approved Gross Margin</Text>
-                    <Text style={styles.detailVal}>{selectedMarginPct}%</Text>
-                  </View>
-                  <View style={styles.detailRow}>
-                    <Text style={styles.detailLabel}>Recommended Selling Price</Text>
-                    <Text style={[styles.detailVal, { color: Burgundy.goldLight }]}>
-                      {formatINR(recommendedSellingPricePerJar)} / jar
-                    </Text>
-                  </View>
-                </View>
-              </>
-            )}
 
             <SectionTitle title={`Ingredients Snapshot (${ingredients.length})`} />
             <View style={[styles.card, WebGlassStyle.card(20)]}>

@@ -69,6 +69,7 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
   const [courierPartner, setCourierPartner] = useState('');
   const [trackingId, setTrackingId] = useState('');
   const [dispatchNotes, setDispatchNotes] = useState('');
+  const [decisionReason, setDecisionReason] = useState('');
 
   // Delivery confirmation inputs
   const [deliverySource, setDeliverySource] = useState<DeliveryConfirmationSource>('MANUFACTURER_DIRECT');
@@ -177,7 +178,7 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
           batchId: chosen.id,
           batchNumber: chosen.batchNumber,
           preservationRecordId:
-            chosen.sourceTable === 'new_preservation_records' ? chosen.id : item.preservationRecordId ?? null,
+            chosen.sourceTable === 'new_production_batches' ? chosen.id : item.preservationRecordId ?? null,
         });
       }
     });
@@ -232,6 +233,9 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
               trackingId: trackingId.trim() || undefined,
               dispatchNotes: dispatchNotes.trim() || undefined,
             }
+          : {}),
+        ...(nextStatus === 'REJECTED' || nextStatus === 'CANCELLED'
+          ? { reason: decisionReason.trim() || undefined, rejectionReason: decisionReason.trim() || undefined }
           : {}),
         ...(extra?.includeDelivery
           ? {
@@ -348,6 +352,13 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
                     <Ionicons name="checkmark-circle-outline" size={18} color={BrandPalette.white} />
                     <Text style={styles.primaryActionText}>Confirm Order</Text>
                   </Pressable>
+                  <TextInput
+                    value={decisionReason}
+                    onChangeText={setDecisionReason}
+                    placeholder="Reason (required to reject or cancel)"
+                    placeholderTextColor={BrandPalette.textMuted}
+                    style={styles.input}
+                  />
                   <View style={styles.dualRow}>
                     <Pressable
                       disabled={updating}
@@ -447,7 +458,7 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
                                         active && styles.batchSelectChipTextActive,
                                       ]}
                                     >
-                                      {b.batchNumber} ({b.availableQtyKg} kg)
+                                      {b.batchNumber} ({b.availableQtyKg != null ? `${b.availableQtyKg} kg produced` : 'quantity not recorded'})
                                     </Text>
                                   </Pressable>
                                 );
@@ -484,7 +495,7 @@ export default function ManufacturerCustomerOrderDetailsScreen() {
 
               {order.status === 'READY_FOR_DISPATCH' && (
                 <View style={styles.formStack}>
-                  <Text style={styles.formLabel}>Courier / Delivery Partner (Optional)</Text>
+                  <Text style={styles.formLabel}>Courier / Delivery Partner (Required)</Text>
                   <TextInput
                     value={courierPartner}
                     onChangeText={setCourierPartner}

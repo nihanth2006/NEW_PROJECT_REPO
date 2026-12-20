@@ -30,16 +30,15 @@ export default function NewOpenRequestsScreen() {
   }, [userId]);
 
   const total = requests.length;
-  const active = requests.filter((r) => r.status === 'open' || r.status === 'in_discussion').length;
-  const responsesReceived = requests.filter((r) => r.status === 'responses_received').length;
-  const fulfilled = requests.filter((r) => r.status === 'fulfilled').length;
-  const expired = requests.filter((r) => r.status === 'expired').length;
+  const active = requests.filter((r) => r.status === 'open').length;
+  const responsesReceived = requests.filter((r) => r.status === 'offers_received').length;
+  const accepted = requests.filter((r) => r.status === 'accepted').length;
 
   const filtered = requests.filter((r) => {
-    if (filter === 'Active') return r.status === 'open' || r.status === 'in_discussion';
-    if (filter === 'Responses') return r.status === 'responses_received';
-    if (filter === 'Fulfilled') return r.status === 'fulfilled';
-    if (filter === 'Expired') return r.status === 'expired';
+    if (filter === 'Open') return r.status === 'open';
+    if (filter === 'Offers') return r.status === 'offers_received';
+    if (filter === 'Accepted') return r.status === 'accepted';
+    if (filter === 'Closed') return r.status === 'closed' || r.status === 'cancelled';
     return true;
   });
 
@@ -60,13 +59,13 @@ export default function NewOpenRequestsScreen() {
           </View>
           <View style={[styles.metricCard, WebGlassStyle.card(20)]}>
             <FrostedBackdrop intensity={22} variant="default" highlightOpacity={0.2} />
-            <Text style={styles.metricLabel}>RESPONSES</Text>
+            <Text style={styles.metricLabel}>OFFERS</Text>
             <Text style={[styles.metricVal, { color: BrandPalette.emeraldDark }]}>{responsesReceived}</Text>
           </View>
           <View style={[styles.metricCard, WebGlassStyle.card(20)]}>
             <FrostedBackdrop intensity={22} variant="default" highlightOpacity={0.2} />
-            <Text style={styles.metricLabel}>FULFILLED</Text>
-            <Text style={[styles.metricVal, { color: BrandPalette.purple }]}>{fulfilled}</Text>
+            <Text style={styles.metricLabel}>ACCEPTED</Text>
+            <Text style={[styles.metricVal, { color: BrandPalette.purple }]}>{accepted}</Text>
           </View>
         </View>
 
@@ -78,7 +77,7 @@ export default function NewOpenRequestsScreen() {
         </View>
 
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-          {['All', 'Active', 'Responses', 'Fulfilled', 'Expired'].map((f) => (
+          {['All', 'Open', 'Offers', 'Accepted', 'Closed'].map((f) => (
             <Pressable
               key={f}
               onPress={() => setFilter(f)}
@@ -103,7 +102,7 @@ export default function NewOpenRequestsScreen() {
         ) : (
           <View style={styles.list}>
             {filtered.map((r) => {
-              const tone = r.status === 'fulfilled' ? 'green' : r.status === 'open' ? 'amber' : 'grey';
+              const tone = r.status === 'accepted' ? 'green' : r.status === 'open' ? 'amber' : 'grey';
               return (
                 <Pressable
                   key={r.id}

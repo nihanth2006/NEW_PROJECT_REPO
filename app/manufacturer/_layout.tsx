@@ -57,8 +57,12 @@ export default function ManufacturerLayout() {
       <Stack.Screen name="newVerifiedBatches" />
       <Stack.Screen name="newBatchRecipeVerification" />
       <Stack.Screen name="newRecipeManagement" />
+      <Stack.Screen name="newRecipeForm" />
       <Stack.Screen name="newRecipeDetails" />
-      <Stack.Screen name="newRecipeVersion" />
+      <Stack.Screen name="newRecipeTemplates" />
+      <Stack.Screen name="newAdminProductMapping" />
+      <Stack.Screen name="newAdminRecipeReview" />
+      <Stack.Screen name="newRecipeTemplateDetails" />
       <Stack.Screen name="newMonthlySalesPlanner" />
       <Stack.Screen name="newPurchaseOrders" />
       <Stack.Screen name="newPurchaseOrderDetails" />
@@ -75,6 +79,11 @@ export default function ManufacturerLayout() {
       <Stack.Screen name="newCustomerOrderDetails" />
       <Stack.Screen name="onboarding-status" />
       <Stack.Screen name="admin-approvals" />
+      <Stack.Screen name="newAdminAnalytics" />
+      <Stack.Screen name="newAdminBusinessReadiness" />
+      <Stack.Screen name="newProductCostInputs" />
+      <Stack.Screen name="newOpeningStock" />
+      <Stack.Screen name="newAdminSupplierApprovals" />
       <Stack.Screen name="newBiDashboard" />
       <Stack.Screen name="taste-submissions" />
       <Stack.Screen name="taste-approvals" />
@@ -83,6 +92,9 @@ export default function ManufacturerLayout() {
       <Stack.Screen name="settings" />
       <Stack.Screen name="tools/cost-simulator" />
       <Stack.Screen name="tools/notebook-digitization" />
+      <Stack.Screen name="newSalesVerification" />
+      <Stack.Screen name="newMrpPlanner" />
+      <Stack.Screen name="newManufacturerReports" />
       <Stack.Screen name="demand-forecasting" />
       <Stack.Screen name="taste-complaint-classification" />
     </Stack>

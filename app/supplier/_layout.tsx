@@ -32,6 +32,17 @@ export default function SupplierLayout() {
       <Stack.Screen name="invoices" />
       <Stack.Screen name="analytics" />
       <Stack.Screen name="profile" />
+      <Stack.Screen name="newVerificationStatus" />
+      <Stack.Screen name="newSupplierOrderDetail" />
+      <Stack.Screen name="newManageDelivery" />
+      <Stack.Screen name="newSupplierInvoices" />
+      <Stack.Screen name="newSupplierProfile" />
+      <Stack.Screen name="newFpoProfile" />
+      <Stack.Screen name="newSupplierQuality" />
+      <Stack.Screen name="newSupplierAuditLogs" />
+      <Stack.Screen name="newSupplierSettings" />
+      <Stack.Screen name="newSupplierQuotations" />
+      <Stack.Screen name="newGodownDetail" />
     </Stack>
   );
 }

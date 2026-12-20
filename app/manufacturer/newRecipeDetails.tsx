@@ -10,14 +10,15 @@ import { TopBar } from '@/components/common/TopBar';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { SectionTitle } from '@/components/common/SectionTitle';
 import { Button } from '@/components/common/Button';
-import { newRecipeService } from '@/services/newRecipeService';
+import { useNewRecipes } from '@/services/newRecipeBackendService';
 
 export default function NewRecipeDetailsScreen() {
   const router = useRouter();
   const params = useLocalSearchParams();
   const productId = (params.productId as string) || 'prod-avakaya';
 
-  const recipeRecord = newRecipeService.getRecipeByProductId(productId);
+  const { getByProductId, loading: recipesLoading } = useNewRecipes();
+  const recipeRecord = getByProductId(productId);
   const currentVer = recipeRecord?.versions[0];
 
   if (!recipeRecord || !currentVer) {
@@ -25,8 +26,11 @@ export default function NewRecipeDetailsScreen() {
       <BurgundyCanvas style={styles.root}>
         <TopBar title="Recipe Details" showBack />
         <View style={styles.centerBox}>
-          <Text style={styles.errorText}>Recipe not found for this product.</Text>
-          <Button title="Back to library" onPress={() => router.back()} />
+          <Text style={styles.errorText}>{recipesLoading ? 'Loading recipe…' : 'No recipe has been entered for this product yet. Enter one and submit it for approval.'}</Text>
+          {!recipesLoading && productId ? (
+            <Button title="Create recipe" onPress={() => router.push(`/manufacturer/newRecipeForm?productId=${productId}` as any)} />
+          ) : null}
+          <Button title="Back to library" variant="secondary" onPress={() => router.back()} />
         </View>
       </BurgundyCanvas>
     );
@@ -62,20 +66,25 @@ export default function NewRecipeDetailsScreen() {
             </View>
             <View style={styles.metaItem}>
               <Text style={styles.metaLabel}>Expected Yield</Text>
-              <Text style={styles.metaVal}>{currentVer.expectedYieldKg} kg</Text>
+              <Text style={styles.metaVal}>{currentVer.expectedYieldKg ?? '—'}{currentVer.expectedYieldKg != null ? ' kg' : ''}</Text>
             </View>
             <View style={styles.metaItem}>
               <Text style={styles.metaLabel}>Batch Size</Text>
-              <Text style={styles.metaVal}>{currentVer.batchSizeKg} kg</Text>
+              <Text style={styles.metaVal}>{currentVer.batchSizeKg ?? '—'}{currentVer.batchSizeKg != null ? ' kg' : ''}</Text>
             </View>
             <View style={styles.metaItem}>
               <Text style={styles.metaLabel}>Prep Duration</Text>
-              <Text style={styles.metaVal}>{currentVer.preparationDurationHours} hrs</Text>
+              <Text style={styles.metaVal}>{currentVer.preparationDurationHours ?? '—'}{currentVer.preparationDurationHours != null ? ' hrs' : ''}</Text>
             </View>
           </View>
 
           <View style={styles.actionRow}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, gap: 8 }}>
+              <Button
+                title="Edit recipe"
+                variant="secondary"
+                onPress={() => router.push(`/manufacturer/newRecipeForm?productId=${productId}` as any)}
+              />
               <Button
                 title="Verify Recipe for Batch"
                 onPress={() =>
@@ -83,13 +92,6 @@ export default function NewRecipeDetailsScreen() {
                     `/manufacturer/newBatchRecipeVerification?productId=${productId}` as any
                   )
                 }
-              />
-            </View>
-            <View style={{ flex: 1 }}>
-              <Button
-                title="Version History"
-                variant="secondary"
-                onPress={() => router.push(`/manufacturer/newRecipeVersion?productId=${productId}` as any)}
               />
             </View>
           </View>
@@ -138,7 +140,7 @@ export default function NewRecipeDetailsScreen() {
           </View>
           <View style={styles.presRow}>
             <Text style={styles.presLabel}>Maturation Duration:</Text>
-            <Text style={styles.presVal}>{currentVer.preservationRequirements.durationDays} days</Text>
+            <Text style={styles.presVal}>{currentVer.preservationRequirements.durationDays ?? '—'}{currentVer.preservationRequirements.durationDays != null ? ' days' : ''}</Text>
           </View>
           <View style={styles.presRow}>
             <Text style={styles.presLabel}>Storage Conditions:</Text>
@@ -146,7 +148,7 @@ export default function NewRecipeDetailsScreen() {
           </View>
           <View style={styles.presRow}>
             <Text style={styles.presLabel}>Certified Shelf-Life:</Text>
-            <Text style={styles.presVal}>{currentVer.preservationRequirements.shelfLifeMonths} months</Text>
+            <Text style={styles.presVal}>{currentVer.preservationRequirements.shelfLifeMonths ?? '—'}{currentVer.preservationRequirements.shelfLifeMonths != null ? ' months' : ''}</Text>
           </View>
         </View>
       </ScrollView>

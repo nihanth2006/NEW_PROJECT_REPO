@@ -1,9 +1,10 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { BottomTabBarProps } from 'expo-router/js-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Fonts } from '@/constants/theme';
+import { newBusinessChatService } from '@/services/newBusinessChatService';
 import { ManufacturerDesignTokens } from '@/components/manufacturer/newManufacturerThemeTokens';
 
 interface ManufacturerTabConfig {
@@ -60,6 +61,22 @@ export function NewManufacturerTabBar({
   navigateToTab,
 }: BottomTabBarProps) {
   const insets = useSafeAreaInsets();
+  const [unreadChats, setUnreadChats] = useState(0);
+  const activeIndex = state.index;
+
+  // Real unread count from the backend (new_chat_unread_total); refreshed on tab changes and every 30s.
+  useEffect(() => {
+    let alive = true;
+    const load = () => {
+      newBusinessChatService.getUnreadTotal().then((n) => alive && setUnreadChats(n)).catch(() => {});
+    };
+    load();
+    const t = setInterval(load, 30000);
+    return () => {
+      alive = false;
+      clearInterval(t);
+    };
+  }, [activeIndex]);
 
   const visibleRoutes = MANUFACTURER_TABS_ORDER.map((name) => {
     const idx = state.routes.findIndex((r) => r.name === name);
@@ -126,6 +143,11 @@ export function NewManufacturerTabBar({
                         : ManufacturerDesignTokens.ivoryBg
                     }
                   />
+                  {route.name === 'newBusinessChat' && unreadChats > 0 && (
+                    <View style={styles.unreadBadge} testID="mfg-chat-unread-badge">
+                      <Text style={styles.unreadBadgeText}>{unreadChats > 99 ? '99+' : unreadChats}</Text>
+                    </View>
+                  )}
                 </View>
                 <Text
                   style={[styles.label, isFocused && styles.labelActive]}
@@ -144,6 +166,19 @@ export function NewManufacturerTabBar({
 }
 
 const styles = StyleSheet.create({
+  unreadBadge: {
+    position: 'absolute',
+    top: -6,
+    right: -10,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    paddingHorizontal: 4,
+    backgroundColor: '#D4AF37',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  unreadBadgeText: { fontSize: 9, fontFamily: Fonts.sansBold, color: '#064D20' },
   floatingContainer: {
     position: 'absolute',
     left: 12,

@@ -56,8 +56,12 @@ export default function NewIncomingRequestDetailsScreen() {
       showToast('Enter a message or quotation notes for the manufacturer.');
       return;
     }
+    const supplierId = supplierUser?.id;
+    if (!supplierId) {
+      showToast('Sign in with your verified supplier account to submit an offer.');
+      return;
+    }
     setSubmitting(true);
-    const supplierId = supplierUser?.id || 'supplier-demo-user';
     const res = await newOpenRequestService.submitResponse(
       requestId,
       supplierId,

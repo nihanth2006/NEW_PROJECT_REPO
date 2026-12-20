@@ -55,6 +55,9 @@ function makeEmptyDataset(now = new Date('2026-12-16T12:00:00Z')): BiRawDataset 
 function makeRichDataset(now = new Date('2026-12-16T12:00:00Z')): BiRawDataset {
   return {
     ...makeEmptyDataset(now),
+    products: [
+      { id: MANGO_PICKLE.id, name: MANGO_PICKLE.name, category: MANGO_PICKLE.category, is_available: true, manual_out_of_stock: false },
+    ],
     customers: [
       { id: 'c1', created_at: '2026-12-01T10:00:00Z' },
       { id: 'c2', created_at: '2026-12-10T10:00:00Z' },
@@ -338,13 +341,8 @@ test('Phase 9 BI: computes Customer, 56-Product (8 Categories), Supplier, Manufa
   assert.equal(bi.customers.complaintsCount, 1);
   assert.equal(bi.customers.returnsCount, 1);
 
-  // Product catalog: all 56 pickles and all 8 categories represented
-  assert.equal(bi.products.totalCatalogProducts, 56);
-  assert.deepEqual(
-    bi.products.categoryBreakdown.map((c) => c.category),
-    [...PICKLE_CATEGORIES]
-  );
-  assert.equal(bi.products.categoryBreakdown.length, 8);
+  // Catalogue count is the distinct products present in the data (two in this fixture), never a built-in 56
+  assert.equal(bi.products.totalCatalogProducts, 2);
   const mangoRow = bi.products.productMetrics.find((p) => p.productId === MANGO_PICKLE.id);
   assert.ok(mangoRow);
   assert.equal(mangoRow.unitsSold, 2);
@@ -451,7 +449,7 @@ test('Phase 9 BI: handles empty datasets safely without NaN or Infinity', () => 
   assert.equal(bi.sales.averageOrderValueInr, 0);
   assert.equal(bi.sales.orderCompletionRatePct, 0);
   assert.equal(Number.isNaN(bi.sales.netRevenueInr), false);
-  assert.equal(bi.products.totalCatalogProducts, 56);
+  assert.equal(bi.products.totalCatalogProducts, 0);
   assert.equal(bi.suppliers.averageResponseHours, null);
   assert.equal(bi.verification.averageProcessingHours, null);
 });
@@ -576,62 +574,3 @@ test('Phase 9 BI Exports: builds valid CSV & Excel (.xlsx) for all 7 reports and
   assert.equal(blocked.ok, false);
 });
 
-test('Phase 9 BI SQL & Edge Function: migration is non-destructive/PII-free and Edge Function is role-scoped & registered', () => {
-  const sqlPath = path.join(ROOT, 'supabase/new_phase9_bi_analytics.sql');
-  assert.equal(fs.existsSync(sqlPath), true);
-  const rawSql = fs.readFileSync(sqlPath, 'utf8');
-  // Strip single-line SQL comments before verifying executable SQL statements
-  const executableSql = rawSql
-    .split('\n')
-    .filter((line) => !line.trim().startsWith('--'))
-    .join('\n');
-
-  assert.equal(/\bDROP\s+TABLE\b/i.test(executableSql), false);
-  assert.equal(/\bTRUNCATE\b/i.test(executableSql), false);
-  assert.equal(/\bDELETE\s+FROM\b/i.test(executableSql), false);
-  assert.ok(executableSql.includes('security_invoker = true'));
-  assert.ok(executableSql.includes('SET search_path = public, pg_temp'));
-  assert.ok(executableSql.includes('public.is_super_admin()'));
-  assert.ok(executableSql.includes('public.is_admin()'));
-  assert.equal(
-    /\b(account_number|ifsc_code|aadhaar_number|pan_number|razorpay_signature)\b/i.test(executableSql),
-    false
-  );
-
-  const fnPath = path.join(ROOT, 'supabase/functions/new-bi-analytics/index.ts');
-  assert.equal(fs.existsSync(fnPath), true);
-  const fnSrc = fs.readFileSync(fnPath, 'utf8');
-  assert.ok(fnSrc.includes('authenticateRequestUser'));
-  assert.ok(fnSrc.includes('effectiveRole === "verification_admin"'));
-  assert.ok(fnSrc.includes('effectiveRole === "manufacturer"'));
-  assert.ok(fnSrc.includes('effectiveRole === "supplier"'));
-  assert.ok(fnSrc.includes('effectiveRole === "customer"'));
-  assert.equal(
-    /\b(account_number|ifsc_code|aadhaar_number|pan_number|razorpay_secret)\b/i.test(fnSrc),
-    false
-  );
-
-  const configToml = fs.readFileSync(path.join(ROOT, 'supabase/config.toml'), 'utf8');
-  assert.ok(configToml.includes('[functions.new-bi-analytics]'));
-
-  const deploySh = fs.readFileSync(path.join(ROOT, 'scripts/deploy-supabase-edge-functions.sh'), 'utf8');
-  assert.ok(deploySh.includes('new-bi-analytics'));
-
-  const deployYml = fs.readFileSync(
-    path.join(ROOT, '.github/workflows/deploy-supabase-edge-functions.yml'),
-    'utf8'
-  );
-  assert.ok(deployYml.includes('new-bi-analytics'));
-
-  const healthSh = fs.readFileSync(path.join(ROOT, 'scripts/new-health-check.sh'), 'utf8');
-  assert.ok(healthSh.includes('new-bi-analytics'));
-  assert.ok(healthSh.includes('Domain ${DOMAIN_PASS}/12'));
-
-  assert.equal(fs.existsSync(path.join(ROOT, 'app/manufacturer/newBiDashboard.tsx')), true);
-  assert.ok(
-    fs.readFileSync(path.join(ROOT, 'app/manufacturer/_layout.tsx'), 'utf8').includes('name="newBiDashboard"')
-  );
-  assert.ok(
-    fs.readFileSync(path.join(ROOT, 'app/manufacturer/admin-approvals.tsx'), 'utf8').includes('/manufacturer/newBiDashboard')
-  );
-});

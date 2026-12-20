@@ -34,7 +34,6 @@ type PendingConfirmation = {
 
 export default function NewOutStockManagementScreen() {
   const storeProducts = useAppStore((s) => s.customerProducts);
-  const finishedInventoryLots = useAppStore((s) => s.finishedInventoryLots);
   const localAvailabilityOverrides = useAppStore((s) => s.localAvailabilityOverrides);
   const setProductAvailabilityLocal = useAppStore((s) => s.setProductAvailabilityLocal);
   const syncLiveProductAvailability = useAppStore((s) => s.syncLiveProductAvailability);
@@ -56,6 +55,7 @@ export default function NewOutStockManagementScreen() {
     setLoading(true);
     const res = await newOutOfStockService.fetchLiveProducts();
     if (res.ok && res.products.length > 0) {
+      // Server values replace any earlier local override.
       setLiveProducts(res.products);
       syncLiveProductAvailability(
         res.products.map((p) => ({
@@ -96,11 +96,9 @@ export default function NewOutStockManagementScreen() {
           price: prod.price || live.price,
         };
       }
-      const lotsForProd = finishedInventoryLots.filter((l) => l.productId === prod.id);
-      const sellableJars = lotsForProd.reduce(
-        (sum, l) => sum + Math.max(0, l.acceptedJars - l.reservedJars - l.soldJars),
-        0
-      );
+      // No live row: never infer stock from local/legacy lots. Saleable jars are only what the server reports.
+      const lotsForProd: unknown[] = [];
+      const sellableJars = 0;
       const isAvail = prod.isAvailable !== false && prod.manualOutOfStock !== true;
       return {
         id: prod.id,
@@ -113,12 +111,12 @@ export default function NewOutStockManagementScreen() {
         isAvailable: isAvail,
         manualOutOfStock: Boolean(prod.manualOutOfStock || !isAvail),
         availabilityReason: isAvail ? 'AVAILABLE' : 'MANUAL_OUT_OF_STOCK',
-        hasTrackedFinishedLots: lotsForProd.length > 0,
+        hasTrackedFinishedLots: false,
         saleableFinishedJars: sellableJars,
         subscriberCount: 0,
       };
     });
-  }, [storeProducts, liveProducts, finishedInventoryLots, localAvailabilityOverrides]);
+  }, [storeProducts, liveProducts, localAvailabilityOverrides]);
 
   const selectedProduct = useMemo(
     () => allProducts.find((p) => p.id === selectedProductId) ?? null,
@@ -196,6 +194,7 @@ export default function NewOutStockManagementScreen() {
         : null
     );
 
+    void loadLiveAvailability();
     setStatusBanner({
       tone: targetAvailable ? 'success' : 'warning',
       text: res.message,

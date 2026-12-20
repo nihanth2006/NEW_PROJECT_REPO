@@ -1,331 +1,107 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  RefreshControl,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native';
 import { useFocusEffect, useRouter } from 'expo-router';
-import { Ionicons } from '@expo/vector-icons';
-import { Burgundy, Fonts, Radii, WebGlassStyle } from '@/constants/theme';
-import { BurgundyCanvas } from '@/components/common/BurgundyCanvas';
-import { FrostedBackdrop } from '@/components/common/FrostedBackdrop';
-import { TopBar } from '@/components/common/TopBar';
+import { View } from 'react-native';
+import { StatusBadge } from '@/components/common/StatusBadge';
+import { Button } from '@/components/common/Button';
 import { EmptyState } from '@/components/common/EmptyState';
-import { NewDeliverySummaryCard } from '@/components/common/newDeliveryTrackingCards';
+import {
+  OpsCard, OpsCode, OpsError, OpsH, OpsMuted, OpsRow, OpsScreen, OpsTitle, dateOnly, opsStyles,
+} from '@/components/common/newSupplierOpsUi';
+import { newSupplierOpsService, type GodownInventoryRow, type SupplierPo, type SupplierShipment } from '@/services/newSupplierOpsService';
+import { SHIPMENT_STAGE_LABEL, remainingToShip } from '@/services/newSupplierOpsRules';
+import { subscribeSupplierChanges, type SupplierRealtimeStatus } from '@/services/newSupplierRealtimeService';
 import { useAppStore } from '@/store/useAppStore';
-import {
-  DELIVERY_STAGES,
-  DeliveryShipmentRecord,
-  DeliveryStage,
-} from '@/services/newDeliveryTrackingRules';
-import {
-  getAuthenticatedUserId,
-  newDeliveryTrackingService,
-} from '@/services/newDeliveryTrackingService';
 
-type FilterTab = 'ALL' | DeliveryStage;
-
+/** Supplier Deliveries: real shipments (PREPARING to DELIVERED) plus accepted orders that still need a shipment. */
 export default function SupplierDeliveriesScreen() {
   const router = useRouter();
-  const showToast = useAppStore((s) => s.showToast);
+  const [pos, setPos] = useState<SupplierPo[]>([]);
+  const [ships, setShips] = useState<SupplierShipment[]>([]);
+  const [godowns, setGodowns] = useState<GodownInventoryRow[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
-  const [shipments, setShipments] = useState<DeliveryShipmentRecord[]>([]);
-  const [loading, setLoading] = useState<boolean>(true);
-  const [refreshing, setRefreshing] = useState<boolean>(false);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [filterTab, setFilterTab] = useState<FilterTab>('ALL');
-  const [searchQuery, setSearchQuery] = useState<string>('');
-  const [userId, setUserId] = useState<string | null>(null);
-
-  const loadDeliveries = useCallback(async (opts?: { silent?: boolean }) => {
-    if (!opts?.silent) setLoading(true);
-    setErrorMsg(null);
-    const res = await newDeliveryTrackingService.listDeliveries('supplier');
-    if (res.ok) {
-      setShipments(res.shipments);
-    } else {
-      setErrorMsg(res.error || 'Unable to load deliveries.');
-    }
-    if (!opts?.silent) setLoading(false);
+  const load = useCallback(async () => {
+    setLoading(true);
+    const [p, s, g] = await Promise.all([newSupplierOpsService.listPurchaseOrders(), newSupplierOpsService.listShipments(), newSupplierOpsService.listGodownInventory()]);
+    if (p.ok) setPos(p.data);
+    if (s.ok) setShips(s.data);
+    if (g.ok) setGodowns(g.data);
+    // Report the first failure instead of showing a partial list as if it were complete.
+    const failed = [p, s, g].find((r) => !r.ok) as { ok: false; error: string } | undefined;
+    setError(failed ? failed.error : null);
+    setLoading(false);
   }, []);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
+  const supplierUserId = useAppStore((st) => st.customerUser?.id);
+  const [realtimeStatus, setRealtimeStatus] = useState<SupplierRealtimeStatus | null>(null);
   useEffect(() => {
-    let active = true;
-    getAuthenticatedUserId().then((uid) => {
-      if (active) setUserId(uid);
-    });
-    loadDeliveries();
-    return () => {
-      active = false;
-    };
-  }, [loadDeliveries]);
+    if (!supplierUserId) return undefined;
+    return subscribeSupplierChanges(supplierUserId, () => { void load(); }, setRealtimeStatus, ['shipments', 'orders']);
+  }, [supplierUserId, load]);
 
-  useFocusEffect(
-    useCallback(() => {
-      loadDeliveries({ silent: shipments.length > 0 });
-    }, [loadDeliveries, shipments.length])
+  const poById = useMemo(() => new Map(pos.map((p) => [p.id, p])), [pos]);
+  const gName = (id: string | null) => godowns.find((g) => g.godown_id === id)?.godown_name ?? '';
+  const preparing = ships.filter((s) => ['PREPARING', 'ORDER_PREPARED', 'PACKAGING_COMPLETED', 'READY_FOR_DISPATCH'].includes(s.stage));
+  const transit = ships.filter((s) => ['DISPATCHED', 'IN_TRANSIT', 'REACHED_DESTINATION'].includes(s.stage));
+  const delivered = ships.filter((s) => s.stage === 'DELIVERED');
+  const needShipment = pos.filter((p) => p.supplierConfirmedAt && ['CONFIRMED', 'PARTIALLY_RECEIVED', 'DISPATCHED'].includes(p.status)
+    && remainingToShip(p.quantity, ships.filter((s) => s.purchaseOrderId === p.id)) > 0);
+
+  const card = (s: SupplierShipment) => {
+    const po = poById.get(s.purchaseOrderId);
+    return (
+      <OpsCard key={s.id}>
+        <View style={opsStyles.rowGap}>
+          <View style={{ flex: 1 }}><OpsCode>{s.shipmentRef} · {po?.poNumber ?? ''}</OpsCode></View>
+          <StatusBadge label={SHIPMENT_STAGE_LABEL[s.stage]} tone={s.stage === 'DELIVERED' ? 'green' : s.stage === 'CANCELLED' ? 'red' : 'blue'} />
+        </View>
+        <OpsTitle>{s.materialName} · {s.quantity} {s.unit}</OpsTitle>
+        <OpsRow label="Manufacturer" value={po?.manufacturerName} />
+        <OpsRow label="Dispatch godown" value={gName(s.godownId)} />
+        <OpsRow label="Delivery address" value={po?.deliveryLocation} />
+        <OpsRow label="Delivery date" value={dateOnly(po?.expectedDeliveryDate)} />
+        <OpsRow label="Expected arrival" value={dateOnly(s.expectedArrival)} />
+        <OpsRow label="Tracking" value={[s.transporterName, s.vehicleNumber, s.trackingReference].filter(Boolean).join(' · ')} />
+        <Button title={s.stage === 'DELIVERED' ? 'View delivery' : 'Manage delivery'} compact variant="secondary"
+          onPress={() => router.push({ pathname: '/supplier/newManageDelivery', params: { shipmentId: s.id } } as any)} />
+      </OpsCard>
+    );
+  };
+  const group = (title: string, list: SupplierShipment[], empty: string) => (
+    <>
+      <OpsH>{title} ({list.length})</OpsH>
+      {list.length === 0 ? <OpsMuted>{empty}</OpsMuted> : list.map(card)}
+    </>
   );
 
-  // Real-time synchronization scoped strictly to this Supplier's deliveries
-  useEffect(() => {
-    if (!userId) return;
-    const unsubscribe = newDeliveryTrackingService.subscribeToRoleDeliveries(
-      'supplier',
-      userId,
-      () => {
-        loadDeliveries({ silent: true });
-      }
-    );
-    return unsubscribe;
-  }, [userId, loadDeliveries]);
-
-  const handleRefresh = useCallback(async () => {
-    setRefreshing(true);
-    await loadDeliveries({ silent: true });
-    setRefreshing(false);
-    showToast('Deliveries synced.');
-  }, [loadDeliveries, showToast]);
-
-  const counts = useMemo(() => {
-    const activeCount = shipments.filter((s) => s.currentStatus !== 'DELIVERED').length;
-    const transitCount = shipments.filter((s) => s.currentStatus === 'IN_TRANSIT').length;
-    const deliveredCount = shipments.filter((s) => s.currentStatus === 'DELIVERED').length;
-    return {
-      total: shipments.length,
-      active: activeCount,
-      inTransit: transitCount,
-      delivered: deliveredCount,
-    };
-  }, [shipments]);
-
-  const filteredShipments = useMemo(() => {
-    const q = searchQuery.trim().toLowerCase();
-    return shipments.filter((s) => {
-      if (filterTab !== 'ALL' && s.currentStatus !== filterTab) return false;
-      if (!q) return true;
-      return (
-        s.id.toLowerCase().includes(q) ||
-        s.purchaseOrderId.toLowerCase().includes(q) ||
-        s.manufacturerBusinessName.toLowerCase().includes(q) ||
-        s.productName.toLowerCase().includes(q) ||
-        String(s.vehicleDetails ?? '').toLowerCase().includes(q)
-      );
-    });
-  }, [shipments, filterTab, searchQuery]);
-
+  const nothing = !loading && !error && ships.length === 0 && needShipment.length === 0;
   return (
-    <BurgundyCanvas>
-      <TopBar title="Deliveries" avatarText="SL" />
-      <ScrollView
-        contentContainerStyle={styles.scroll}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor="#0E6626" />
-        }
-      >
-        {/* Summary KPI Strip */}
-        <View style={styles.kpiRow}>
-          <View style={styles.kpiCard}>
-            <FrostedBackdrop />
-            <Text style={styles.kpiValue}>{counts.total}</Text>
-            <Text style={styles.kpiLabel}>TOTAL</Text>
-          </View>
-          <View style={styles.kpiCard}>
-            <FrostedBackdrop />
-            <Text style={[styles.kpiValue, { color: '#B45309' }]}>{counts.active}</Text>
-            <Text style={styles.kpiLabel}>ACTIVE</Text>
-          </View>
-          <View style={styles.kpiCard}>
-            <FrostedBackdrop />
-            <Text style={[styles.kpiValue, { color: '#1D4ED8' }]}>{counts.inTransit}</Text>
-            <Text style={styles.kpiLabel}>IN TRANSIT</Text>
-          </View>
-          <View style={styles.kpiCard}>
-            <FrostedBackdrop />
-            <Text style={[styles.kpiValue, { color: '#15803D' }]}>{counts.delivered}</Text>
-            <Text style={styles.kpiLabel}>DELIVERED</Text>
-          </View>
-        </View>
-
-        {/* Search Input */}
-        <View style={styles.searchWrap}>
-          <Ionicons name="search-outline" size={16} color={Burgundy.creamMuted} />
-          <TextInput
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-            placeholder="Search shipment ID, PO, manufacturer, or material..."
-            placeholderTextColor={Burgundy.creamMuted}
-            style={styles.searchInput}
-          />
-          {!!searchQuery && (
-            <Pressable onPress={() => setSearchQuery('')}>
-              <Ionicons name="close-circle" size={16} color={Burgundy.creamMuted} />
-            </Pressable>
-          )}
-        </View>
-
-        {/* Stage Filter Tabs */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          <Pressable
-            onPress={() => setFilterTab('ALL')}
-            style={[styles.filterTab, filterTab === 'ALL' && styles.filterTabActive]}
-          >
-            <Text style={[styles.filterTabText, filterTab === 'ALL' && styles.filterTabTextActive]}>
-              All ({shipments.length})
-            </Text>
-          </Pressable>
-          {DELIVERY_STAGES.map((stage) => {
-            const c = shipments.filter((s) => s.currentStatus === stage.code).length;
-            const active = filterTab === stage.code;
-            return (
-              <Pressable
-                key={stage.code}
-                onPress={() => setFilterTab(stage.code)}
-                style={[styles.filterTab, active && styles.filterTabActive]}
-              >
-                <Text style={[styles.filterTabText, active && styles.filterTabTextActive]}>
-                  {stage.shortLabel} ({c})
-                </Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
-
-        {loading ? (
-          <View style={styles.centerBox}>
-            <ActivityIndicator size="large" color="#0E6626" />
-            <Text style={styles.loadingText}>Loading live supplier deliveries...</Text>
-          </View>
-        ) : errorMsg ? (
-          <EmptyState
-            icon="alert-circle-outline"
-            title="Unable to load deliveries"
-            description={errorMsg}
-          />
-        ) : filteredShipments.length === 0 ? (
-          <EmptyState
-            icon="car-outline"
-            title={shipments.length === 0 ? 'No active deliveries yet' : 'No matching deliveries'}
-            description={
-              shipments.length === 0
-                ? 'Confirmed manufacturer purchase orders will automatically appear here for independent 5-stage live tracking.'
-                : 'Try clearing the search query or switching the stage filter.'
-            }
-          />
-        ) : (
-          <View style={styles.listGap}>
-            {filteredShipments.map((shipment) => (
-              <NewDeliverySummaryCard
-                key={shipment.id}
-                shipment={shipment}
-                viewerRole="supplier"
-                onPress={() =>
-                  router.push({
-                    pathname: '/supplier/newDeliveryDetails',
-                    params: { shipmentId: shipment.id },
-                  })
-                }
-              />
-            ))}
-          </View>
-        )}
-      </ScrollView>
-    </BurgundyCanvas>
+    <OpsScreen title="Deliveries" showBack={false} refreshing={loading} onRefresh={load} bottomPad={116}>
+      {error ? <OpsError message={error} onRetry={load} /> : null}
+      {realtimeStatus === 'CHANNEL_ERROR' || realtimeStatus === 'TIMED_OUT'
+        ? <OpsError message="Live updates are disconnected. Shipments still load when you reopen this tab." onRetry={load} /> : null}
+      {nothing ? <EmptyState icon="car-outline" title="No deliveries yet" description="Accept a purchase order under Orders, then start preparing a shipment." /> : null}
+      {needShipment.length > 0 ? (
+        <>
+          <OpsH>Accepted orders to ship ({needShipment.length})</OpsH>
+          {needShipment.map((p) => (
+            <OpsCard key={p.id} onPress={() => router.push({ pathname: '/supplier/order/[id]', params: { id: p.id } } as any)}>
+              <OpsCode>{p.poNumber} · {p.manufacturerName}</OpsCode>
+              <OpsTitle>{p.materialName} · {remainingToShip(p.quantity, ships.filter((s) => s.purchaseOrderId === p.id))} {p.unit} left to ship</OpsTitle>
+              <OpsMuted>Tap to start preparation</OpsMuted>
+            </OpsCard>
+          ))}
+        </>
+      ) : null}
+      {ships.length > 0 ? (
+        <>
+          {group('Preparing', preparing, 'Nothing being prepared.')}
+          {group('In transit', transit, 'Nothing in transit.')}
+          {group('Delivered', delivered, 'No completed deliveries yet.')}
+        </>
+      ) : null}
+    </OpsScreen>
   );
 }
-
-const styles = StyleSheet.create({
-  scroll: {
-    width: '100%',
-    maxWidth: 460,
-    alignSelf: 'center',
-    paddingHorizontal: 18,
-    paddingTop: 12,
-    paddingBottom: 116,
-    gap: 12,
-  },
-  kpiRow: { flexDirection: 'row', gap: 8 },
-  kpiCard: {
-    flex: 1,
-    position: 'relative',
-    overflow: 'hidden',
-    backgroundColor: Burgundy.glass,
-    borderWidth: 1,
-    borderColor: Burgundy.glassBorder,
-    borderRadius: Radii.lg,
-    paddingVertical: 10,
-    paddingHorizontal: 6,
-    alignItems: 'center',
-    gap: 2,
-    ...WebGlassStyle.card(Radii.lg),
-  },
-  kpiValue: {
-    fontFamily: Fonts.serif,
-    fontSize: 20,
-    color: Burgundy.cream,
-  },
-  kpiLabel: {
-    fontFamily: Fonts.sansBold,
-    fontSize: 8.5,
-    color: Burgundy.creamMuted,
-    letterSpacing: 0.4,
-  },
-  searchWrap: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-    backgroundColor: 'rgba(255, 253, 247, 0.94)',
-    borderWidth: 1,
-    borderColor: Burgundy.glassBorderStrong,
-    borderRadius: Radii.lg,
-    paddingHorizontal: 12,
-    paddingVertical: 9,
-  },
-  searchInput: {
-    flex: 1,
-    fontFamily: Fonts.sans,
-    fontSize: 13,
-    color: Burgundy.cream,
-  },
-  filterRow: { gap: 8, paddingVertical: 2 },
-  filterTab: {
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: Radii.pill,
-    backgroundColor: Burgundy.glass,
-    borderWidth: 1,
-    borderColor: Burgundy.glassBorder,
-  },
-  filterTabActive: {
-    backgroundColor: '#0E6626',
-    borderColor: '#D4AF37',
-  },
-  filterTabText: {
-    fontFamily: Fonts.sansSemiBold,
-    fontSize: 12,
-    color: Burgundy.cream,
-  },
-  filterTabTextActive: {
-    color: '#FFFFFF',
-  },
-  listGap: { gap: 12 },
-  centerBox: {
-    paddingVertical: 48,
-    alignItems: 'center',
-    gap: 10,
-  },
-  loadingText: {
-    fontFamily: Fonts.sans,
-    fontSize: 13,
-    color: Burgundy.creamMuted,
-  },
-});

@@ -45,6 +45,7 @@ const SUPPLIER_TYPES = [
   'Farmer Producer Organization',
   'Agricultural Cooperative',
   'Individual Farmer',
+  'Registered Supplier Business',
 ];
 
 function parsePublicRegisterRoleParam(
@@ -268,8 +269,8 @@ export default function RegisterScreen() {
         setAuthorizedRoles(['supplier']);
         await hydrateCustomerFromSupabase();
         signIn('supplier');
-        showToast('FPO / Supplier account created');
-        router.replace('/supplier/(tabs)');
+        showToast('FPO / Supplier account created · Upload documents for verification');
+        router.replace('/supplier/newVerificationStatus' as any);
       } finally {
         setSubmitting(false);
       }
@@ -336,8 +337,8 @@ export default function RegisterScreen() {
       setAuthorizedRoles(['supplier']);
       await hydrateCustomerFromSupabase();
       signIn('supplier');
-      showToast('FPO / Supplier workspace activated');
-      router.replace('/supplier/(tabs)');
+      showToast('FPO / Supplier account created · Upload documents for verification');
+      router.replace('/supplier/newVerificationStatus' as any);
     } finally {
       setSubmitting(false);
     }

@@ -14,14 +14,14 @@ import {
   NewWorkflowStepFooter,
   NewWorkflowStepTopBanner,
 } from '@/components/manufacturer/newWorkflowStepChrome';
-import { newRecipeService } from '@/services/newRecipeService';
+import { useNewRecipes } from '@/services/newRecipeBackendService';
 import { newPhase1InventoryService } from '@/services/newPhase1InventoryService';
 import { evaluateRecipeStockReadiness } from '@/services/newProcurementChainRules';
 import { ManufacturerInventoryLot } from '@/types';
 
 export default function NewRecipeManagementScreen() {
   const router = useRouter();
-  const allRecipes = newRecipeService.getAllRecipes();
+  const { records: allRecipes, loading: recipesLoading, refresh: refreshRecipes } = useNewRecipes();
 
   const [search, setSearch] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
@@ -108,6 +108,13 @@ export default function NewRecipeManagementScreen() {
           />
         </View>
 
+        <Button
+          title="Browse recipe template library (56 reference templates)"
+          compact
+          variant="secondary"
+          onPress={() => router.push('/manufacturer/newRecipeTemplates' as any)}
+        />
+
         {/* Search & Filter Bar */}
         <View style={[styles.searchBox, WebGlassStyle.card(18)]}>
           <FrostedBackdrop intensity={20} />
@@ -173,18 +180,23 @@ export default function NewRecipeManagementScreen() {
                 <FrostedBackdrop intensity={22} variant="default" highlightOpacity={0.2} />
                 <View style={styles.cardHeader}>
                   <Text style={styles.recipeIdText}>{item.recipeId}</Text>
-                  <StatusBadge label={currentVer?.status ?? 'Draft'} tone={tone} />
+                  <StatusBadge label={currentVer?.status ?? 'No recipe'} tone={tone} />
                 </View>
                 <Text style={styles.pickleName}>{item.pickleName}</Text>
                 <Text style={styles.pickleCategory}>{item.category}</Text>
 
                 <View style={styles.cardMeta}>
-                  <Text style={styles.metaText}>Ver: {item.currentVersion}</Text>
-                  <Text style={styles.metaText}>·</Text>
+                  
                   <Text style={styles.metaText}>{currentVer?.ingredients.length ?? 0} ingredients</Text>
-                  <Text style={styles.metaText}>·</Text>
-                  <Text style={styles.metaText}>{currentVer?.expectedYieldKg ?? 15} kg yield</Text>
+
                 </View>
+
+                <Button
+                  title={currentVer ? 'Edit recipe' : 'Create recipe'}
+                  compact
+                  variant="secondary"
+                  onPress={() => router.push(`/manufacturer/newRecipeForm?productId=${item.productId}` as any)}
+                />
 
                 {stockReadiness && (
                   <Text
@@ -208,12 +220,6 @@ export default function NewRecipeManagementScreen() {
                     style={styles.actionLink}
                   >
                     <Text style={styles.actionText}>View Recipe</Text>
-                  </Pressable>
-                  <Pressable
-                    onPress={() => router.push(`/manufacturer/newRecipeVersion?productId=${item.productId}` as any)}
-                    style={styles.actionLink}
-                  >
-                    <Text style={styles.actionText}>Versions ({item.versions.length})</Text>
                   </Pressable>
                 </View>
               </Pressable>

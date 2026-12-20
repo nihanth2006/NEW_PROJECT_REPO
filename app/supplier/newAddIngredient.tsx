@@ -1,3 +1,4 @@
+import { newSupplierOpsService } from '@/services/newSupplierOpsService';
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Image,
@@ -74,13 +75,20 @@ export default function NewAddIngredientScreen() {
   const [stockStatus, setStockStatus] = useState<SupplierHubStockStatus>('Available');
 
   const unitMeta = getIngredientUnitMeta(ingredientCategory);
+  // Categories are admin-managed in Supabase (new_ingredient_categories); the built-in list is only used if they cannot be loaded.
+  const [dbCategories, setDbCategories] = useState<string[]>([]);
+  useEffect(() => {
+    let alive = true;
+    void newSupplierOpsService.listCategories().then((r) => { if (alive && r.ok) setDbCategories(r.data.map((c) => c.name)); });
+    return () => { alive = false; };
+  }, []);
   const categoryOptions = useMemo(() => {
-    const base: string[] = [...INGREDIENT_CATEGORIES];
+    const base: string[] = dbCategories.length > 0 ? [...dbCategories] : [...INGREDIENT_CATEGORIES];
     if (ingredientCategory && !base.includes(ingredientCategory)) {
       base.push(ingredientCategory);
     }
     return base;
-  }, [ingredientCategory]);
+  }, [ingredientCategory, dbCategories]);
 
   const handleIngredientNameChange = (nextName: string) => {
     setIngredientName(nextName);

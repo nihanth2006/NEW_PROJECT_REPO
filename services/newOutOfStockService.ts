@@ -43,52 +43,56 @@ export interface CustomerStockSubscription {
 }
 
 export const newOutOfStockService = {
+  /** Live products with REAL saleable jars (QC-approved, unexpired) from the finished-stock ledger. */
   async fetchLiveProducts(): Promise<{ ok: boolean; products: LiveStockProductSummary[]; error?: string }> {
-    if (isSupabaseConfigured()) {
-      const edgeRes = await invokeSupabaseEdgeFunction<{
-        ok: boolean;
-        products?: LiveStockProductSummary[];
-      }>('new-stock-availability', { action: 'products' }, { requireAuth: false });
-      if (edgeRes.ok && Array.isArray(edgeRes.data?.products)) {
-        return { ok: true, products: edgeRes.data.products };
-      }
-
-      if (supabase && isEdgeFunctionUnavailable(edgeRes)) {
-        const { data, error } = await supabase
-          .from('customer_products')
-          .select('*')
-          .order('name', { ascending: true });
-        if (!error && Array.isArray(data)) {
-          return {
-            ok: true,
-            products: data.map((row: any) => ({
-              id: String(row.id),
-              name: String(row.name || ''),
-              subtitle: String(row.subtitle || ''),
-              category: String(row.category || ''),
-              price: Number(row.price || 0),
-              weightLabel: String(row.weight_label || '250 g'),
-              image: String(row.image || ''),
-              isAvailable: row.is_available !== false && !row.manual_out_of_stock,
-              manualOutOfStock: Boolean(row.manual_out_of_stock),
-              availabilityReason:
-                row.is_available === false || row.manual_out_of_stock
-                  ? 'MANUAL_OUT_OF_STOCK'
-                  : 'AVAILABLE',
-              hasTrackedFinishedLots: false,
-              saleableFinishedJars: 0,
-              subscriberCount: 0,
-              availabilityUpdatedAt: row.availability_updated_at || null,
-            })),
-          };
-        }
-        return { ok: false, products: [], error: error?.message || 'Unable to load products.' };
-      }
+    if (!isSupabaseConfigured() || !supabase) return { ok: false, products: [], error: 'Backend not configured.' };
+    const [prodRes, stockRes, subRes] = await Promise.all([
+      supabase.from('customer_products').select('*').order('name', { ascending: true }),
+      supabase.from('new_finished_batch_stock').select('product_id, jars_remaining, status, expiry_date').eq('status', 'ELIGIBLE'),
+      supabase.from('new_customer_stock_notifications').select('product_id, status').eq('status', 'SUBSCRIBED'),
+    ]);
+    if (prodRes.error || !Array.isArray(prodRes.data)) {
+      return { ok: false, products: [], error: prodRes.error?.message || 'Unable to load products.' };
     }
-
-    return { ok: false, products: [] };
+    const today = new Date().toISOString().slice(0, 10);
+    const jarsByProduct = new Map<string, number>();
+    for (const r of stockRes.data ?? []) {
+      if (String(r.expiry_date) <= today) continue;
+      jarsByProduct.set(r.product_id, (jarsByProduct.get(r.product_id) ?? 0) + Number(r.jars_remaining ?? 0));
+    }
+    const subsByProduct = new Map<string, number>();
+    // Subscriptions are readable only for the caller's own rows; counts are best-effort for manufacturers.
+    for (const r of subRes.data ?? []) subsByProduct.set(r.product_id, (subsByProduct.get(r.product_id) ?? 0) + 1);
+    return {
+      ok: true,
+      products: prodRes.data.map((row: any) => {
+        const jars = jarsByProduct.get(String(row.id)) ?? 0;
+        const manual = Boolean(row.manual_out_of_stock);
+        const available = row.is_available !== false && !manual;
+        return {
+          id: String(row.id),
+          name: String(row.name || ''),
+          subtitle: String(row.subtitle || ''),
+          category: String(row.category || ''),
+          price: Number(row.price || 0),
+          weightLabel: String(row.weight_label || ''),
+          image: String(row.image || ''),
+          isAvailable: available,
+          manualOutOfStock: manual,
+          availabilityReason: manual ? 'MANUAL_OUT_OF_STOCK' : available ? 'AVAILABLE' : 'STOCK_ZERO',
+          hasTrackedFinishedLots: true,
+          saleableFinishedJars: jars,
+          subscriberCount: subsByProduct.get(String(row.id)) ?? 0,
+          availabilityUpdatedAt: row.availability_updated_at || null,
+        } as LiveStockProductSummary;
+      }),
+    };
   },
 
+  /**
+   * Manual availability switch via the server RPC. Availability can never be forced on without QC-approved stock:
+   * the server derives is_available from real inventory. No local-only "success" is ever returned.
+   */
   async updateProductAvailability(input: {
     productId: string;
     productName: string;
@@ -103,133 +107,37 @@ export const newOutOfStockService = {
     error?: string;
     persistedToSupabase: boolean;
   }> {
+    const fail = (error: string) => ({ ok: false, message: error, error, notifiedCount: 0, persistedToSupabase: false });
     if (input.isAvailable) {
       const preCheck = canManufacturerMarkAvailable({
         productName: input.productName,
         hasTrackedFinishedLots: Boolean(input.hasTrackedFinishedLots),
         saleableFinishedJars: Number(input.saleableFinishedJars ?? 0),
       });
-      if (!preCheck.allowed) {
-        return {
-          ok: false,
-          message: preCheck.error || 'Cannot mark Available with zero finished stock.',
-          error: preCheck.error,
-          notifiedCount: 0,
-          persistedToSupabase: false,
-        };
-      }
+      if (!preCheck.allowed) return fail(preCheck.error || 'Cannot mark Available with zero finished stock.');
     }
-
-    const token = await getActiveSupabaseAccessToken();
-
-    if (isSupabaseConfigured() && token) {
-      const edgeRes = await invokeSupabaseEdgeFunction<{
-        ok: boolean;
-        message?: string;
-        notifiedCount?: number;
-        error?: string;
-      }>('new-stock-availability', {
-        action: 'manufacturer_update',
-        productId: input.productId,
-        isAvailable: input.isAvailable,
-        reason: input.reason,
-      });
-
-      if (edgeRes.ok && edgeRes.data?.ok) {
-        return {
-          ok: true,
-          message:
-            edgeRes.data.message ||
-            `${input.productName} availability updated.`,
-          notifiedCount: Number(edgeRes.data.notifiedCount || 0),
-          persistedToSupabase: true,
-        };
-      }
-
-      if (edgeRes.status === 401 || edgeRes.status === 403 || edgeRes.status === 409) {
-        return {
-          ok: false,
-          message: edgeRes.error || 'Action denied by server.',
-          error: edgeRes.error || 'Action denied by server.',
-          notifiedCount: 0,
-          persistedToSupabase: false,
-        };
-      }
-
-      if (supabase && isEdgeFunctionUnavailable(edgeRes)) {
-        const { error } = await supabase
-          .from('customer_products')
-          .update({ is_available: input.isAvailable })
-          .eq('id', input.productId);
-        if (error) {
-          return {
-            ok: false,
-            message: error.message || 'Failed to update product availability in Supabase.',
-            error: error.message,
-            notifiedCount: 0,
-            persistedToSupabase: false,
-          };
-        }
-
-        let notifiedCount = 0;
-        if (input.isAvailable) {
-          const { data: subs } = await supabase
-            .from('new_customer_stock_notifications')
-            .select('id, user_id, product_id, status')
-            .eq('product_id', input.productId)
-            .eq('status', 'SUBSCRIBED');
-          if (subs && subs.length > 0) {
-            const plan = planBackInStockNotifications(
-              subs.map((s: any) => ({
-                id: String(s.id),
-                userId: String(s.user_id),
-                productId: String(s.product_id),
-                status: s.status === 'NOTIFIED' ? 'NOTIFIED' : 'SUBSCRIBED',
-              })),
-              input.productId,
-              input.productName
-            );
-            for (const notif of plan.notifications) {
-              await supabase.from('notifications').insert({
-                id: `stock-notif-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                user_id: notif.userId,
-                role: 'customer',
-                icon: 'basket-outline',
-                title: notif.title,
-                body: notif.body,
-                time_label: 'Just now',
-                target_route: `/customer/product/${input.productId}`,
-                unread: true,
-              });
-              notifiedCount += 1;
-            }
-            if (plan.subscriptionIdsToMarkNotified.length > 0) {
-              await supabase
-                .from('new_customer_stock_notifications')
-                .update({ status: 'NOTIFIED' })
-                .in('id', plan.subscriptionIdsToMarkNotified);
-            }
-          }
-        }
-
-        return {
-          ok: true,
-          message: input.isAvailable
-            ? `${input.productName} has been marked Available.${notifiedCount > 0 ? ` ${notifiedCount} customer(s) notified.` : ''}`
-            : `${input.productName} has been marked Out of Stock. Customers will no longer be able to purchase it.`,
-          notifiedCount,
-          persistedToSupabase: true,
-        };
-      }
+    if (!isSupabaseConfigured() || !supabase) return fail('Backend not configured.');
+    const { data, error } = await supabase.rpc('new_manufacturer_set_manual_availability', {
+      p_product_id: input.productId,
+      p_is_available: input.isAvailable,
+    });
+    if (error) return fail(error.message || 'The server refused the change.');
+    const effective = Boolean((data as any)?.isAvailable);
+    if (input.isAvailable && !effective) {
+      return {
+        ok: true,
+        message: `${input.productName} is no longer manually blocked, but it stays unavailable until QC-approved stock exists.`,
+        notifiedCount: 0,
+        persistedToSupabase: true,
+      };
     }
-
     return {
       ok: true,
       message: input.isAvailable
-        ? `${input.productName} has been marked Available.`
-        : `${input.productName} has been marked Out of Stock. Customers will no longer be able to purchase it.`,
+        ? `${input.productName} is available.`
+        : `${input.productName} has been marked Out of Stock. Customers can no longer purchase it.`,
       notifiedCount: 0,
-      persistedToSupabase: false,
+      persistedToSupabase: true,
     };
   },
 

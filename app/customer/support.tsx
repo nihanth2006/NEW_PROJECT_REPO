@@ -11,6 +11,7 @@ import { FrostedBackdrop } from '@/components/common/FrostedBackdrop';
 import { TopBar } from '@/components/common/TopBar';
 import { Button } from '@/components/common/Button';
 import { useAppStore } from '@/store/useAppStore';
+import { createSupportTicketApi } from '@/services/newSupportTicketService';
 
 const FAQS = [
   {
@@ -31,6 +32,26 @@ export default function CustomerSupportScreen() {
   const router = useRouter();
   const showToast = useAppStore((s) => s.showToast);
   const [openIdx, setOpenIdx] = useState<number | null>(0);
+  const [requestingCallback, setRequestingCallback] = useState(false);
+  const customerUser = useAppStore((s) => s.customerUser);
+
+  const handleRequestCallback = async () => {
+    if (requestingCallback) return;
+    setRequestingCallback(true);
+    try {
+      const ticket = await createSupportTicketApi({
+        category: 'CALLBACK',
+        subject: 'Callback request',
+        message: 'Customer requested a callback from the Support screen.',
+        contactPhone: customerUser?.mobile || undefined,
+      });
+      showToast(`Callback request ${ticket.ticketNumber} created`);
+    } catch (err: any) {
+      showToast(err?.message || 'Unable to request a callback right now.');
+    } finally {
+      setRequestingCallback(false);
+    }
+  };
 
   return (
     <NewCustomerThemeCanvas variant="account" style={styles.root}>
@@ -97,10 +118,12 @@ export default function CustomerSupportScreen() {
           <Text style={styles.contactTitle}>Need direct assistance?</Text>
           <Text style={styles.contactSub}>care@picklepro.in · +91 40 2345 6789 (Demo)</Text>
           <Button
-            title="Request callback (demo)"
+            title="Request callback"
             variant="secondary"
             compact
-            onPress={() => showToast('Callback request logged for today')}
+            loading={requestingCallback}
+            disabled={requestingCallback}
+            onPress={handleRequestCallback}
           />
         </View>
       </ScrollView>

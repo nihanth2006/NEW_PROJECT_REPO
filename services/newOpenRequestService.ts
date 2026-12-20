@@ -34,14 +34,14 @@ export interface OpenRequestRecord extends OpenRequestInput {
   id: string;
   manufacturerUserId: string;
   manufacturerName?: string;
-  status: 'draft' | 'open' | 'responses_received' | 'in_discussion' | 'fulfilled' | 'cancelled' | 'expired';
+  status: 'draft' | 'open' | 'offers_received' | 'accepted' | 'closed' | 'cancelled';
+  purchaseOrderId?: string;
+  acceptedOfferId?: string;
   publishedAt?: string;
   createdAt: string;
   responseCount?: number;
 }
 
-const LOCAL_STORAGE_REQUESTS_KEY = 'picklepro_new_open_requests_v1';
-const LOCAL_STORAGE_RESPONSES_KEY = 'picklepro_new_open_request_responses_v1';
 const MANUFACTURER_CACHE_TTL_MS = 60_000;
 
 const manufacturerDirectoryCache = new Map<
@@ -157,414 +157,133 @@ export async function resolveManufacturerDirectory(
   return result;
 }
 
-function isMissingTableError(error: any): boolean {
-  const code = String(error?.code ?? '');
-  const msg = String(error?.message ?? '').toLowerCase();
-  const status = Number(error?.status ?? 0);
-  return (
-    code === 'PGRST205' ||
-    code === '42P01' ||
-    status === 404 ||
-    msg.includes('could not find the table') ||
-    msg.includes('does not exist')
-  );
+function toError(error: { message?: string } | null | undefined, fallback: string): string {
+  return String(error?.message || fallback);
 }
 
+/**
+ * Open requests live ONLY in Supabase (new_open_requests / new_open_request_offers).
+ * Row-level security decides visibility: a manufacturer sees their own requests, an approved supplier sees
+ * published ones. Status transitions, offer counts and PO creation are enforced by database triggers/RPCs.
+ */
 class NewOpenRequestService {
-  private openRequestsTableMissingUntil = 0;
-  private responsesTableMissingUntil = 0;
-
-  private getLocalRequests(): OpenRequestRecord[] {
-    try {
-      const raw = localStorage.getItem(LOCAL_STORAGE_REQUESTS_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed) && parsed.length > 0) {
-          return parsed;
-        }
-      }
-    } catch {}
-
-    const defaults: OpenRequestRecord[] = [
-      {
-        id: 'req-demo-1',
-        manufacturerUserId: 'demo-manufacturer',
-        manufacturerName: 'Sri Lakshmi Foods',
-        ingredientName: 'Raw Green Mango (Totapuri / Avakaya grade)',
-        ingredientCategory: 'Vegetables & Raw Fruits',
-        requiredQuantity: 1500,
-        unit: 'kg',
-        qualityGrade: 'A-Grade Fresh, Firm',
-        specifications: 'Unripe, handpicked, minimum moisture',
-        preferredSupplierType: 'FPO Farmer Producer Org',
-        deliveryLocation: 'Jeedimetla Plant, Hyderabad',
-        requiredDeliveryDate: '2026-04-15',
-        maximumExpectedPrice: 42,
-        additionalInstructions: 'Must be delivered in breathable jute sacks.',
-        status: 'open',
-        publishedAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'req-demo-2',
-        manufacturerUserId: 'demo-manufacturer',
-        manufacturerName: 'Sri Lakshmi Foods',
-        ingredientName: 'Cold-Pressed Groundnut Oil',
-        ingredientCategory: 'Oils & Mediums',
-        requiredQuantity: 800,
-        unit: 'litres',
-        qualityGrade: 'Traditional Wood-Pressed (Ghhani)',
-        specifications: 'Pure unrefined groundnut oil, zero chemical additives',
-        preferredSupplierType: 'Certified Oil Mill',
-        deliveryLocation: 'Jeedimetla Plant, Hyderabad',
-        requiredDeliveryDate: '2026-03-30',
-        maximumExpectedPrice: 180,
-        additionalInstructions: 'Food grade tin containers required.',
-        status: 'open',
-        publishedAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-      },
-      {
-        id: 'req-demo-3',
-        manufacturerUserId: 'demo-manufacturer',
-        manufacturerName: 'Sri Lakshmi Foods',
-        ingredientName: 'Byadgi Red Chillies (Stemless)',
-        ingredientCategory: 'Spices & Condiments',
-        requiredQuantity: 400,
-        unit: 'kg',
-        qualityGrade: 'Export Grade Premium Deep Red',
-        specifications: 'Low pungency, bright natural red color, sun dried',
-        preferredSupplierType: 'Spices Farmer Group',
-        deliveryLocation: 'Jeedimetla Plant, Hyderabad',
-        requiredDeliveryDate: '2026-04-01',
-        maximumExpectedPrice: 240,
-        additionalInstructions: 'Moisture content below 10%.',
-        status: 'open',
-        publishedAt: new Date().toISOString(),
-        createdAt: new Date().toISOString(),
-      },
-    ];
-
-    try {
-      localStorage.setItem(LOCAL_STORAGE_REQUESTS_KEY, JSON.stringify(defaults));
-    } catch {}
-
-    return defaults;
-  }
-
-  private saveLocalRequest(record: OpenRequestRecord) {
-    try {
-      const existing = this.getLocalRequests().filter((r) => r.id !== record.id);
-      const updated = [record, ...existing];
-      localStorage.setItem(LOCAL_STORAGE_REQUESTS_KEY, JSON.stringify(updated));
-    } catch {}
-  }
-
-  private getLocalResponses(): any[] {
-    try {
-      const raw = localStorage.getItem(LOCAL_STORAGE_RESPONSES_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch {}
-    return [];
-  }
-
-  private saveLocalResponse(resp: any) {
-    try {
-      const existing = this.getLocalResponses();
-      const updated = [resp, ...existing];
-      localStorage.setItem(LOCAL_STORAGE_RESPONSES_KEY, JSON.stringify(updated));
-    } catch {}
-  }
-
-  async createRequest(
-    userId: string,
-    input: OpenRequestInput,
-    publish: boolean = true,
-    manufacturerName?: string
-  ): Promise<{ ok: boolean; id?: string; error?: string }> {
-    const fallbackId = 'req-' + Math.random().toString(36).substring(2, 9);
-    const record: OpenRequestRecord = {
-      id: fallbackId,
-      manufacturerUserId: userId || 'demo-manufacturer',
-      manufacturerName: manufacturerName?.trim() || undefined,
-      ingredientName: input.ingredientName.trim(),
-      ingredientCategory: input.ingredientCategory,
-      requiredQuantity: Number(input.requiredQuantity),
-      unit: input.unit,
-      qualityGrade: input.qualityGrade?.trim() || undefined,
-      specifications: input.specifications?.trim() || undefined,
-      preferredSupplierType: input.preferredSupplierType || 'Any Supplier',
-      deliveryLocation: input.deliveryLocation.trim(),
-      requiredDeliveryDate: input.requiredDeliveryDate,
-      maximumExpectedPrice: input.maximumExpectedPrice ? Number(input.maximumExpectedPrice) : undefined,
-      additionalInstructions: input.additionalInstructions?.trim() || undefined,
-      status: publish ? 'open' : 'draft',
-      publishedAt: publish ? new Date().toISOString() : undefined,
-      createdAt: new Date().toISOString(),
-    };
-
-    try {
-      if (
-        supabase &&
-        isUuid(record.manufacturerUserId) &&
-        Date.now() >= this.openRequestsTableMissingUntil
-      ) {
-        const { data, error } = await supabase
-          .from('manufacturer_open_requests')
-          .insert({
-            manufacturer_user_id: record.manufacturerUserId,
-            ingredient_name: record.ingredientName,
-            ingredient_category: record.ingredientCategory,
-            required_quantity: record.requiredQuantity,
-            unit: record.unit,
-            quality_grade: record.qualityGrade || null,
-            specifications: record.specifications || null,
-            preferred_supplier_type: record.preferredSupplierType,
-            delivery_location: record.deliveryLocation,
-            required_delivery_date: record.requiredDeliveryDate,
-            maximum_expected_price: record.maximumExpectedPrice || null,
-            additional_instructions: record.additionalInstructions || null,
-            status: record.status,
-            published_at: record.publishedAt || null,
-          })
-          .select('id')
-          .maybeSingle();
-
-        if (error) {
-          if (isMissingTableError(error)) {
-            this.openRequestsTableMissingUntil = Date.now() + 5 * 60_000;
-          } else {
-            return { ok: false, error: error.message || 'Unable to publish open request to Supabase.' };
-          }
-        } else if (data?.id) {
-          record.id = String(data.id);
-        }
-      }
-    } catch (err: any) {
-      return { ok: false, error: err?.message || 'Unable to publish open request.' };
-    }
-
-    this.saveLocalRequest(record);
-
-    return { ok: true, id: record.id };
-  }
-
   private mapRemoteRow(row: any): OpenRequestRecord {
     return {
       id: String(row.id),
       manufacturerUserId: String(row.manufacturer_user_id),
+      manufacturerName: row.manufacturer_name ?? undefined,
       ingredientName: row.ingredient_name,
       ingredientCategory: row.ingredient_category,
       requiredQuantity: Number(row.required_quantity),
       unit: row.unit,
-      qualityGrade: row.quality_grade,
-      specifications: row.specifications,
+      qualityGrade: row.quality_grade ?? undefined,
+      specifications: row.specifications ?? undefined,
       preferredSupplierType: row.preferred_supplier_type,
       deliveryLocation: row.delivery_location,
-      requiredDeliveryDate: row.required_delivery_date,
+      requiredDeliveryDate: row.required_delivery_date ?? '',
       maximumExpectedPrice: row.maximum_expected_price ? Number(row.maximum_expected_price) : undefined,
-      additionalInstructions: row.additional_instructions,
+      additionalInstructions: row.additional_instructions ?? undefined,
       status: row.status,
-      publishedAt: row.published_at,
+      publishedAt: row.published_at ?? undefined,
       createdAt: row.created_at,
+      responseCount: Number(row.offers_count ?? 0),
+      purchaseOrderId: row.purchase_order_id ?? undefined,
+      acceptedOfferId: row.accepted_offer_id ?? undefined,
     };
   }
 
-  async getMyRequests(
+  async createRequest(
     _userId: string,
-    activeContext?: ActiveManufacturerContext
-  ): Promise<OpenRequestRecord[]> {
-    let remote: OpenRequestRecord[] = [];
-    let handledViaServer = false;
-    let queriedLiveDb = false;
-
-    if (Date.now() >= this.openRequestsTableMissingUntil) {
-      try {
-        const edgeRes = await invokeSupabaseEdgeFunction<{
-          ok: boolean;
-          tableAvailable?: boolean;
-          responsesTableAvailable?: boolean;
-          requests?: any[];
-        }>('new-business-chat', { action: 'open_requests' });
-        if (edgeRes.ok && edgeRes.data) {
-          handledViaServer = true;
-          queriedLiveDb = true;
-          if (!edgeRes.data.tableAvailable) {
-            this.openRequestsTableMissingUntil = Date.now() + 5 * 60_000;
-          }
-          if (!edgeRes.data.responsesTableAvailable) {
-            this.responsesTableMissingUntil = Date.now() + 5 * 60_000;
-          }
-          if (edgeRes.data.tableAvailable && Array.isArray(edgeRes.data.requests)) {
-            remote = edgeRes.data.requests.map((row: any) => this.mapRemoteRow(row));
-          }
-        }
-      } catch {
-        // Fallback to direct Supabase query
-      }
-    }
-
-    if (!handledViaServer && supabase && Date.now() >= this.openRequestsTableMissingUntil) {
-      try {
-        const { data, error } = await supabase
-          .from('manufacturer_open_requests')
-          .select('*')
-          .order('created_at', { ascending: false });
-        if (error && isMissingTableError(error)) {
-          this.openRequestsTableMissingUntil = Date.now() + 5 * 60_000;
-        } else if (!error && data) {
-          queriedLiveDb = true;
-          remote = data.map((row: any) => this.mapRemoteRow(row));
-        }
-      } catch {}
-    }
-
-    // Only include local demo fallback rows when Supabase is unconfigured or table is not yet provisioned
-    const local = queriedLiveDb
-      ? []
-      : this.getLocalRequests().filter((r) => !String(r.id).startsWith('req-demo-') || !supabase);
-    const map = new Map<string, OpenRequestRecord>();
-    for (const r of [...remote, ...local]) {
-      if (r.id && !map.has(r.id)) {
-        map.set(r.id, r);
-      } else if (r.id && map.has(r.id) && r.manufacturerName && !map.get(r.id)?.manufacturerName) {
-        map.set(r.id, { ...map.get(r.id)!, manufacturerName: r.manufacturerName });
-      }
-    }
-
-    const merged = Array.from(map.values()).sort(
-      (a, b) => new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime()
-    );
-
-    const directory = await resolveManufacturerDirectory(
-      merged.map((r) => r.manufacturerUserId),
-      activeContext
-    );
-
-    return merged.map((r) => ({
-      ...r,
-      manufacturerName: resolveManufacturerDisplayName({
-        manufacturerUserId: r.manufacturerUserId,
-        profileCompanyName: directory[r.manufacturerUserId]?.companyName,
-        profileFullName: directory[r.manufacturerUserId]?.fullName,
-        activeProfileUserId: activeContext?.userId,
-        activeProfileCompanyName: activeContext?.companyName,
-        requestManufacturerName: r.manufacturerName,
-      }),
-    }));
+    input: OpenRequestInput,
+    publish: boolean = true,
+    _manufacturerName?: string
+  ): Promise<{ ok: boolean; id?: string; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Backend is not configured.' };
+    // manufacturer_user_id / manufacturer_name are forced server-side from the JWT.
+    const { data, error } = await supabase
+      .from('new_open_requests')
+      .insert({
+        ingredient_name: input.ingredientName.trim(),
+        ingredient_category: input.ingredientCategory,
+        required_quantity: Number(input.requiredQuantity),
+        unit: input.unit,
+        quality_grade: input.qualityGrade?.trim() || null,
+        specifications: input.specifications?.trim() || null,
+        preferred_supplier_type: input.preferredSupplierType || 'Any Supplier',
+        delivery_location: input.deliveryLocation.trim(),
+        required_delivery_date: input.requiredDeliveryDate || null,
+        maximum_expected_price: input.maximumExpectedPrice ? Number(input.maximumExpectedPrice) : null,
+        additional_instructions: input.additionalInstructions?.trim() || null,
+        status: publish ? 'open' : 'draft',
+      })
+      .select('id')
+      .maybeSingle();
+    if (error) return { ok: false, error: toError(error, 'Unable to publish open request.') };
+    return { ok: true, id: data?.id ? String(data.id) : undefined };
   }
 
-  async getAllPublishedRequests(
-    activeContext?: ActiveManufacturerContext
+  /** Requests visible to the signed-in user (own requests for manufacturers, published ones for approved suppliers). */
+  async getMyRequests(
+    _userId?: string,
+    _activeContext?: ActiveManufacturerContext
   ): Promise<OpenRequestRecord[]> {
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('new_open_requests')
+      .select('*')
+      .order('created_at', { ascending: false });
+    if (error || !data) return [];
+    return data.map((r) => this.mapRemoteRow(r));
+  }
+
+  async getAllPublishedRequests(activeContext?: ActiveManufacturerContext): Promise<OpenRequestRecord[]> {
     const list = await this.getMyRequests('all', activeContext);
-    return list.filter((r) => r.status === 'open');
+    return list.filter((r) => r.status === 'open' || r.status === 'offers_received');
   }
 
-  async updateRequestStatus(requestId: string, status: string): Promise<{ ok: boolean; error?: string }> {
-    try {
-      const local = this.getLocalRequests();
-      const updated = local.map((r) => (r.id === requestId ? { ...r, status: status as any } : r));
-      localStorage.setItem(LOCAL_STORAGE_REQUESTS_KEY, JSON.stringify(updated));
+  /** Allowed (enforced by DB): draft→open/cancelled, open|offers_received→closed/cancelled, accepted→closed. */
+  async updateRequestStatus(requestId: string, status: 'open' | 'closed' | 'cancelled'): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Backend is not configured.' };
+    const { error } = await supabase.from('new_open_requests').update({ status }).eq('id', requestId);
+    return error ? { ok: false, error: toError(error, 'Unable to update request status.') } : { ok: true };
+  }
 
-      if (
-        supabase &&
-        isUuid(requestId) &&
-        Date.now() >= this.openRequestsTableMissingUntil
-      ) {
-        const { error } = await supabase
-          .from('manufacturer_open_requests')
-          .update({ status, updated_at: new Date().toISOString() })
-          .eq('id', requestId);
-        if (error) {
-          if (isMissingTableError(error)) {
-            this.openRequestsTableMissingUntil = Date.now() + 5 * 60_000;
-          } else {
-            return { ok: false, error: error.message || 'Unable to update request status.' };
-          }
-        }
-      }
-    } catch (err: any) {
-      return { ok: false, error: err?.message || 'Unable to update request status.' };
+  async submitResponse(requestId: string, _supplierUserId: string, message: string, qty?: number, price?: number): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Backend is not configured.' };
+    if (!qty || qty <= 0 || !price || price <= 0) {
+      return { ok: false, error: 'Enter the quantity you can supply and your price per unit.' };
     }
-    return { ok: true };
-  }
-
-  async submitResponse(requestId: string, supplierUserId: string, message: string, qty?: number, price?: number): Promise<{ ok: boolean; error?: string }> {
-    const resp = {
-      id: 'resp-' + Math.random().toString(36).substring(2, 9),
+    const { error } = await supabase.from('new_open_request_offers').insert({
       request_id: requestId,
-      supplier_user_id: supplierUserId || 'supplier-demo',
       supplier_message: message.trim(),
-      offered_quantity: qty ? Number(qty) : null,
-      offered_price: price ? Number(price) : null,
-      status: 'submitted',
-      created_at: new Date().toISOString(),
-    };
-
-    try {
-      if (
-        supabase &&
-        isUuid(requestId) &&
-        isUuid(resp.supplier_user_id) &&
-        Date.now() >= this.responsesTableMissingUntil
-      ) {
-        const { error } = await supabase
-          .from('manufacturer_open_request_responses')
-          .insert({
-            request_id: resp.request_id,
-            supplier_user_id: resp.supplier_user_id,
-            supplier_message: resp.supplier_message,
-            offered_quantity: resp.offered_quantity,
-            offered_price: resp.offered_price,
-            status: resp.status,
-          });
-        if (error) {
-          if (isMissingTableError(error)) {
-            this.responsesTableMissingUntil = Date.now() + 5 * 60_000;
-          } else {
-            return { ok: false, error: error.message || 'Unable to submit supplier response.' };
-          }
-        }
-      }
-    } catch (err: any) {
-      return { ok: false, error: err?.message || 'Unable to submit supplier response.' };
-    }
-
-    this.saveLocalResponse(resp);
-    return { ok: true };
+      offered_quantity: Number(qty),
+      offered_price: Number(price),
+    });
+    return error ? { ok: false, error: toError(error, 'Unable to submit offer.') } : { ok: true };
   }
 
   async getResponsesForRequest(requestId: string): Promise<any[]> {
-    let remote: any[] = [];
-    if (
-      supabase &&
-      isUuid(requestId) &&
-      Date.now() >= this.responsesTableMissingUntil
-    ) {
-      try {
-        const { data, error } = await supabase
-          .from('manufacturer_open_request_responses')
-          .select('*')
-          .eq('request_id', requestId);
-        if (error && isMissingTableError(error)) {
-          this.responsesTableMissingUntil = Date.now() + 5 * 60_000;
-        } else if (!error && data) {
-          remote = data;
-        }
-      } catch {}
-    }
+    if (!supabase) return [];
+    const { data, error } = await supabase
+      .from('new_open_request_offers')
+      .select('*')
+      .eq('request_id', requestId)
+      .order('created_at', { ascending: false });
+    return error || !data ? [] : data;
+  }
 
-    const local = this.getLocalResponses().filter((r) => r.request_id === requestId);
-    const map = new Map<string, any>();
-    for (const r of [...remote, ...local]) {
-      if (r.id && !map.has(r.id)) {
-        map.set(r.id, r);
-      }
-    }
-    return Array.from(map.values()).sort(
-      (a, b) => new Date(b.created_at || 0).getTime() - new Date(a.created_at || 0).getTime()
-    );
+  async withdrawOffer(offerId: string): Promise<{ ok: boolean; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Backend is not configured.' };
+    const { error } = await supabase.from('new_open_request_offers').update({ status: 'withdrawn' }).eq('id', offerId);
+    return error ? { ok: false, error: toError(error, 'Unable to withdraw offer.') } : { ok: true };
+  }
+
+  /** Accepts a supplier offer: server opens the chat and creates the purchase order (awaiting payment or credit). */
+  async acceptOffer(offerId: string): Promise<{ ok: boolean; purchaseOrderId?: string; conversationId?: string; error?: string }> {
+    if (!supabase) return { ok: false, error: 'Backend is not configured.' };
+    const { data, error } = await supabase.rpc('new_accept_open_request_offer', { p_offer_id: offerId });
+    if (error) return { ok: false, error: toError(error, 'Unable to accept offer.') };
+    return { ok: true, purchaseOrderId: data?.purchaseOrderId, conversationId: data?.conversationId };
   }
 }
 

@@ -20,10 +20,8 @@ import { Button } from '@/components/common/Button';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { SectionTitle } from '@/components/common/SectionTitle';
 import { FilterChips } from '@/components/common/FilterChips';
-import { newBatchService } from '@/services/newBatchService';
 import {
   SingleFlightBatchGuard,
-  buildBatchDetailsRoute,
   buildConfirmedSimulatorBatchPayload,
   validateSimulatorBatchConfirmation,
   type ConfirmedSimulatorBatchPayload,
@@ -31,6 +29,8 @@ import {
 import { useAppStore } from '@/store/useAppStore';
 import { formatINR, formatWeight } from '@/utils/format';
 import { useTranslation } from '@/lib/i18n';
+import { supabase } from '@/lib/supabase';
+import { newMfgBackend } from '@/services/newMfgBackendService';
 
 interface CostItem {
   id: string;
@@ -70,7 +70,6 @@ export default function CostSimulatorScreen() {
   const customerUser = useAppStore((s) => s.customerUser);
   const manufacturerProfile = useAppStore((s) => s.manufacturerProfile);
   const manufacturerProducts = useAppStore((s) => s.manufacturerProducts);
-  const createProductionBatch = useAppStore((s) => s.createProductionBatch);
   const batchGuardRef = useRef(
     new SingleFlightBatchGuard<{ payload: ConfirmedSimulatorBatchPayload; batchId: string; persistedToSupabase: boolean }>()
   );
@@ -89,13 +88,8 @@ export default function CostSimulatorScreen() {
   const [manufacturingLocation, setManufacturingLocation] = useState('Jeedimetla Plant, Hyderabad, Telangana');
 
   // Module 2: Raw Material Cost Table State
-  const [ingredients, setIngredients] = useState<CostItem[]>([
-    { id: 'ing-1', name: 'Raw Totapuri Mango', quantity: 50, unit: 'kg', costPerUnit: 42, supplier: 'RYTHU SEVA (FPO)' },
-    { id: 'ing-2', name: 'Cold-pressed Sesame Oil', quantity: 15, unit: 'litres', costPerUnit: 180, supplier: 'GreenHarvest FPO' },
-    { id: 'ing-3', name: 'Guntur Red Chilli Powder', quantity: 8, unit: 'kg', costPerUnit: 210, supplier: 'Panchayathi FPO' },
-    { id: 'ing-4', name: 'Pure Rock Salt', quantity: 7, unit: 'kg', costPerUnit: 25, supplier: 'Coastal Salts Ltd.' },
-    { id: 'ing-5', name: 'Fenugreek & Mustard Seeds', quantity: 3, unit: 'kg', costPerUnit: 95, supplier: 'Krishi Producer Co.' },
-  ]);
+  // No invented material prices: raw-material costs come from real consumed lots (see "Cost a real batch") or manual entry.
+  const [ingredients, setIngredients] = useState<CostItem[]>([]);
 
   // New Ingredient Form State
   const [newIngName, setNewIngName] = useState('');
@@ -106,18 +100,7 @@ export default function CostSimulatorScreen() {
   const [showAddIngredientModal, setShowAddIngredientModal] = useState(false);
 
   // Module 3: Additional Manufacturing Expenses State
-  const [expenses, setExpenses] = useState<ExpenseItem[]>([
-    { id: 'exp-1', name: 'Floor & Kitchen Labour Charges', amount: 2800 },
-    { id: 'exp-2', name: 'Glass Jars (500g)', amount: 3200 },
-    { id: 'exp-3', name: 'Metal Caps & Tamper Seals', amount: 800 },
-    { id: 'exp-4', name: 'Water-resistant Labels & Printing', amount: 650 },
-    { id: 'exp-5', name: 'Electricity & Steam Curing', amount: 950 },
-    { id: 'exp-6', name: 'Water & Plant Utilities', amount: 400 },
-    { id: 'exp-7', name: 'Inbound & Outbound Logistics', amount: 1600 },
-    { id: 'exp-8', name: 'Cold-room Storage Allocation', amount: 700 },
-    { id: 'exp-9', name: 'Machinery Curing & Maintenance', amount: 500 },
-    { id: 'exp-10', name: 'Plant Overhead & QA Testing', amount: 1200 },
-  ]);
+  const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
 
   const [newExpName, setNewExpName] = useState('');
   const [newExpAmount, setNewExpAmount] = useState('');
@@ -131,6 +114,40 @@ export default function CostSimulatorScreen() {
   const [showApprovalModal, setShowApprovalModal] = useState(false);
   const [approvalNotes, setApprovalNotes] = useState('');
   const [submittingBatch, setSubmittingBatch] = useState(false);
+
+  // Real batch costing (new_cost_calculate): uses ONLY prices recorded on the lots the batch actually consumed.
+  const [costBatches, setCostBatches] = useState<any[]>([]);
+  const [costBatchId, setCostBatchId] = useState<string>('');
+  const [costResult, setCostResult] = useState<any>(null);
+  const [costBusy, setCostBusy] = useState(false);
+  React.useEffect(() => {
+    if (!supabase) return;
+    supabase
+      .from('new_production_batches')
+      .select('id, batch_code, product_name, produced_kg')
+      .not('produced_kg', 'is', null)
+      .order('created_at', { ascending: false })
+      .then(({ data }) => setCostBatches(data ?? []));
+  }, []);
+  const runBatchCost = async (save: boolean) => {
+    if (!costBatchId) return showToast('Select a produced batch first.');
+    setCostBusy(true);
+    try {
+      const sp = recommendedSellingPricePerKg > 0 && ingredients.length + expenses.length > 0 ? recommendedSellingPricePerKg : null;
+      const res = await newMfgBackend.costCalculate(
+        costBatchId,
+        expenses.map((e) => ({ label: e.name, amount: e.amount })),
+        sp,
+        save
+      );
+      setCostResult(res);
+      if (save) showToast('Cost statement saved.');
+    } catch (e: any) {
+      showToast(e?.message || 'Could not calculate batch cost.');
+    } finally {
+      setCostBusy(false);
+    }
+  };
 
   // Calculations
   const targetKg = Math.max(0, Number(targetQuantityKgStr) || 0);
@@ -240,6 +257,13 @@ export default function CostSimulatorScreen() {
 
   // Handle Batch Approval & Generation (Module 7 & 8)
   const handleConfirmAndGenerateBatch = async () => {
+    // Batches are created only by the real production flow (recipe check + FIFO raw-material consumption).
+    // The simulator never creates batches or changes prices on its own.
+    const SIMULATOR_BATCH_CREATION_ENABLED = false as boolean;
+    if (!SIMULATOR_BATCH_CREATION_ENABLED) {
+      showToast('Batches are started from Recipe Verification so raw material is consumed from stock. Use "Cost a real batch" to save a cost statement.');
+      return;
+    }
     if (submitLockRef.current) return;
 
     const verifiedBy =
@@ -280,93 +304,28 @@ export default function CostSimulatorScreen() {
     setSubmittingBatch(true);
 
     try {
-      const guardResult = await batchGuardRef.current.runOnce(async () => {
-        const payload = buildConfirmedSimulatorBatchPayload(validationInput);
-
-        // 1. Create production batch in store & sync to production_batches
-        createProductionBatch(
-          payload.productName,
-          payload.recipeVersion,
-          payload.targetKg,
-          payload.verifiedBy,
-          {
-            id: payload.batchId,
-            productId: payload.productId,
-            recipeId: payload.recipeId,
-            productionLocation: payload.manufacturingLocation,
-            productionNotes: payload.approvalNotes,
-            lotsUsed: payload.ingredientSnapshot.map((ing, idx) => ({
-              ingredient: ing.name,
-              lotId: `COST-LOT-${idx + 1}`,
-              quantityLabel: `${ing.quantity} ${ing.unit}`,
-            })),
-            packagingPlan: {
-              packagingType: 'Glass Jar',
-              jarMaterial: 'Food-grade Amber/Clear Glass',
-              jarSize: `${payload.packageGrams} g`,
-              plannedJars: payload.finishedJars,
-              packagingMaterialLot: 'PKG-SIM-01',
-              labelVersion: payload.recipeVersion,
-              batchCode: payload.batchId,
-              storageInstructions: 'Cool dry ambient storage',
-              plannedDate: new Date().toISOString().slice(0, 10),
-            },
-          }
-        );
-
-        // 2. Save immutable verified snapshot to Supabase new_production_batches
-        const batchSaveRes = await newBatchService.saveBatchSnapshot({
-          batchId: payload.batchId,
-          productId: payload.productId,
-          pickleName: payload.productName,
-          recipeId: payload.recipeId,
-          recipeVersion: payload.recipeVersion,
-          ingredientSnapshot: payload.ingredientSnapshot,
-          verifiedBy: payload.verifiedBy,
-          targetKg: payload.targetKg,
-          packageGrams: payload.packageGrams,
-          finishedJars: payload.finishedJars,
-          manufacturingLocation: payload.manufacturingLocation,
-          totalProductionCost: payload.totalProductionCost,
-          costPerJar: payload.costPerJar,
-          selectedMarginPct: payload.selectedMarginPct,
-          recommendedSellingPricePerJar: payload.recommendedSellingPricePerJar,
-          approvalNotes: payload.approvalNotes,
-          expenses: payload.expenses,
+      // A batch is not created here. Starting a batch is done on the recipe verification
+      // screen (new_start_production), which checks the approved recipe and consumes raw
+      // stock once through the ledger. This step only records the approved selling price.
+      const mfgProduct = manufacturerProducts.find((p) => p.id === selectedProductId);
+      if (mfgProduct) {
+        await useAppStore.getState().upsertManufacturerProduct({
+          id: mfgProduct.id,
+          name: mfgProduct.name,
+          category: mfgProduct.category,
+          packagingSizes: mfgProduct.packagingSizes,
+          shelfLife: mfgProduct.shelfLife,
+          sellingPrice: Math.round(recommendedSellingPricePerJar),
+          isActive: mfgProduct.isActive,
+          imageUrl: mfgProduct.imageUrl,
         });
-
-        // 3. Update product selling price in store / Supabase
-        const mfgProduct = manufacturerProducts.find((p) => p.id === selectedProductId);
-        if (mfgProduct) {
-          await useAppStore.getState().upsertManufacturerProduct({
-            id: mfgProduct.id,
-            name: mfgProduct.name,
-            category: mfgProduct.category,
-            packagingSizes: mfgProduct.packagingSizes,
-            shelfLife: mfgProduct.shelfLife,
-            sellingPrice: Math.round(recommendedSellingPricePerJar),
-            isActive: mfgProduct.isActive,
-            imageUrl: mfgProduct.imageUrl,
-          });
-        }
-
-        return {
-          payload,
-          batchId: payload.batchId,
-          persistedToSupabase: Boolean(batchSaveRes.persistedToSupabase),
-        };
-      });
-
-      if (guardResult.status === 'skipped_in_flight' || !guardResult.result) {
-        return;
       }
 
-      const { payload, persistedToSupabase } = guardResult.result;
       showToast(
-        `Batch ${payload.batchId} created & price updated to ${formatINR(recommendedSellingPricePerJar)}`
+        `Selling price updated to ${formatINR(recommendedSellingPricePerJar)}. Start the batch from Recipe verification.`
       );
       setShowApprovalModal(false);
-      router.push(buildBatchDetailsRoute(payload, persistedToSupabase) as any);
+      router.push('/manufacturer/newBatchRecipeVerification' as any);
     } catch (e: any) {
       showToast(e?.message ?? 'Failed to generate batch and update price');
     } finally {
@@ -383,6 +342,41 @@ export default function CostSimulatorScreen() {
       >
         <TopBar title={t('manufacturer.screens.costSimulator')} showBack avatarText="SL" />
         <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+          <SectionTitle title="Cost a real batch" />
+          <View style={{ gap: 8, marginBottom: 12 }}>
+            {costBatches.length === 0 ? (
+              <Text style={{ color: Burgundy.creamMuted, fontSize: 12 }}>No produced batches yet. Record production output first.</Text>
+            ) : (
+              costBatches.map((b) => (
+                <Pressable key={b.id} onPress={() => setCostBatchId(b.id)}>
+                  <Text style={{ color: costBatchId === b.id ? '#D4AF37' : Burgundy.cream, fontSize: 13 }}>
+                    {costBatchId === b.id ? '● ' : '○ '}{b.batch_code} · {b.product_name} · {Number(b.produced_kg)} kg
+                  </Text>
+                </Pressable>
+              ))
+            )}
+            <Text style={{ color: Burgundy.creamMuted, fontSize: 11 }}>
+              Expenses below are added to the material cost taken from the lots this batch consumed. Selling price per kg uses the margin you pick.
+            </Text>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <View style={{ flex: 1 }}><Button title={costBusy ? 'Calculating…' : 'Calculate'} compact disabled={costBusy} onPress={() => runBatchCost(false)} /></View>
+              <View style={{ flex: 1 }}><Button title="Save statement" compact variant="secondary" disabled={costBusy || !costResult?.materialCostComplete} onPress={() => runBatchCost(true)} /></View>
+            </View>
+            {costResult && (
+              <View style={{ gap: 2 }}>
+                {costResult.warning ? <Text style={{ color: '#F59E0B', fontSize: 12 }}>{costResult.warning}</Text> : null}
+                <Text style={{ color: Burgundy.cream, fontSize: 12 }}>
+                  Material {costResult.materialCost != null ? formatINR(Number(costResult.materialCost)) : 'n/a'} · Expenses {formatINR(Number(costResult.expenseTotal))}
+                </Text>
+                {costResult.cogsTotal != null && (
+                  <Text style={{ color: Burgundy.cream, fontSize: 12 }}>
+                    COGS {formatINR(Number(costResult.cogsTotal))} ({formatINR(Number(costResult.cogsPerKg))}/kg)
+                    {costResult.grossMarginPct != null ? ` · Gross margin ${Number(costResult.grossMarginPct).toFixed(2)}%` : ''}
+                  </Text>
+                )}
+              </View>
+            )}
+          </View>
           
           {/* HERO SUMMARY */}
           <View style={styles.heroCard}>
@@ -618,7 +612,7 @@ export default function CostSimulatorScreen() {
         <View style={styles.actionCard}>
           <FrostedBackdrop variant="elevated" intensity={26} />
           <View style={{ gap: 4 }}>
-            <Text style={styles.actTitle}>{t('manufacturer.createBatch.confirmStartBtn')}</Text>
+            <Text style={styles.actTitle}>Approve selling price</Text>
             <Text style={styles.actSub}>
               {formatINR(currentProductPrice)} → {formatINR(recommendedSellingPricePerJar)} ({priceChangePct >= 0 ? '+' : ''}{priceChangePct.toFixed(1)}%)
             </Text>
@@ -724,7 +718,7 @@ export default function CostSimulatorScreen() {
         <Pressable style={styles.backdrop} onPress={() => setShowApprovalModal(false)}>
           <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
             <FrostedBackdrop variant="elevated" intensity={38} />
-            <Text style={styles.modalTitle}>{t('manufacturer.createBatch.confirmStartBtn')}</Text>
+            <Text style={styles.modalTitle}>Approve selling price</Text>
             <Text style={styles.modalSub}>{t('manufacturer.tools.costSimSub')}</Text>
 
             <View style={styles.approvalInfoBox}>
@@ -761,7 +755,7 @@ export default function CostSimulatorScreen() {
             />
 
             <Button
-              title={submittingBatch ? t('manufacturer.createBatch.creatingBtn') : t('manufacturer.createBatch.confirmStartBtn')}
+              title={submittingBatch ? 'Saving…' : 'Save price and open recipe verification'}
               loading={submittingBatch}
               disabled={submittingBatch}
               fullWidth

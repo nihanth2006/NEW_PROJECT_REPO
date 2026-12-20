@@ -191,6 +191,10 @@ export default function NewSupplierGodownsScreen() {
                 <Text style={styles.metaText}>
                   Available Stock: {g.totalAvailableKg} kg · Reserved Stock: {g.totalReservedKg} kg
                 </Text>
+                <View style={{ marginBottom: 8 }}>
+                  <Button title="Stock, movement history & transfers" variant="secondary" compact
+                    onPress={() => router.push({ pathname: '/supplier/newGodownDetail', params: { godownId: g.id } } as any)} />
+                </View>
                 <View style={styles.row2}>
                   <View style={{ flex: 1 }}>
                     <Button title="Edit Godown" variant="secondary" compact onPress={() => startEdit(g)} />

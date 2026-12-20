@@ -281,6 +281,12 @@ export default function AdminManufacturerApprovalsScreen() {
               </View>
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                 <Button
+                  title="Suppliers"
+                  variant="ghost"
+                  compact
+                  onPress={() => router.push('/manufacturer/newAdminSupplierApprovals' as any)}
+                />
+                <Button
                   title="BI Analytics"
                   variant="ghost"
                   compact
@@ -608,7 +614,8 @@ export default function AdminManufacturerApprovalsScreen() {
                       <View key={log.id} style={styles.auditRow}>
                         <Text style={styles.docFile}>{log.action}</Text>
                         <Text style={styles.docMeta}>
-                          {log.actorRole.toUpperCase()} · {formatDateTime(log.createdAt)}
+                          {log.actorRole.toUpperCase()}
+                          {log.actorName ? ` · ${log.actorName}` : ''} · {formatDateTime(log.createdAt)}
                           {log.note ? ` · ${log.note}` : ''}
                         </Text>
                       </View>

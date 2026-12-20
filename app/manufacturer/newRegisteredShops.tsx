@@ -1,5 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useFocusEffect } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { Burgundy, BurgundyCanvas, Fonts, Radii, WebGlassStyle } from '@/constants/theme';
 import { TopBar } from '@/components/common/TopBar';
@@ -7,91 +8,83 @@ import { FrostedBackdrop } from '@/components/common/FrostedBackdrop';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { Button } from '@/components/common/Button';
 import { useAppStore } from '@/store/useAppStore';
+import { supabase } from '@/lib/supabase';
+import { newMfgBackend } from '@/services/newMfgBackendService';
+
+type Outlet = { id: string; name: string; contact_person: string; phone: string; address: string; city: string; status: string };
 
 export default function ManufacturerRegisteredShopsScreen() {
-  const outletShops = useAppStore((s) => s.outletShops || []);
-  const addOutletShop = useAppStore((s) => s.addOutletShop);
   const showToast = useAppStore((s) => s.showToast);
-
+  const [outlets, setOutlets] = useState<Outlet[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
-  const [shopName, setShopName] = useState('Sri Balaji General Stores');
-  const [ownerName, setOwnerName] = useState('K. Suresh');
-  const [mobile, setMobile] = useState('9848012345');
-  const [email, setEmail] = useState('suresh@retail.test');
-  const [shopType, setShopType] = useState('General Retail');
-  const [address, setAddress] = useState('Shop #14, Main Bazaar');
-  const [city, setCity] = useState('Hyderabad');
-  const [state, setState] = useState('Telangana');
-  const [pinCode, setPinCode] = useState('500001');
+  const [editId, setEditId] = useState<string | null>(null);
+  const [name, setName] = useState('');
+  const [contact, setContact] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [city, setCity] = useState('');
+  const [busy, setBusy] = useState(false);
 
-  const handleCreate = () => {
-    addOutletShop({
-      id: `shop-${Date.now()}`,
-      manufacturerId: 'mfg-1',
-      shopName,
-      ownerName,
-      mobile,
-      email,
-      shopType,
-      address,
-      city,
-      state,
-      pinCode,
-      createdAt: new Date().toISOString(),
-    });
-    setModalOpen(false);
-    showToast(`Registered shop "${shopName}" added`);
+  const load = useCallback(async () => {
+    if (!supabase) return;
+    const { data, error } = await supabase.from('new_outlets').select('id, name, contact_person, phone, address, city, status').order('name');
+    if (error) showToast(error.message);
+    else setOutlets((data ?? []) as Outlet[]);
+  }, [showToast]);
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
+
+  const openNew = () => { setEditId(null); setName(''); setContact(''); setPhone(''); setAddress(''); setCity(''); setModalOpen(true); };
+  const openEdit = (o: Outlet) => { setEditId(o.id); setName(o.name); setContact(o.contact_person); setPhone(o.phone); setAddress(o.address); setCity(o.city); setModalOpen(true); };
+
+  const handleSave = async () => {
+    if (name.trim().length < 2) { showToast('Enter the outlet name.'); return; }
+    setBusy(true);
+    try {
+      await newMfgBackend.outletSave(editId, name.trim(), contact.trim(), phone.trim(), address.trim(), city.trim());
+      setModalOpen(false);
+      showToast(`Outlet "${name.trim()}" saved`);
+      await load();
+    } catch (e: any) {
+      showToast(e?.message ?? 'Could not save the outlet.');
+    } finally { setBusy(false); }
   };
 
   return (
     <BurgundyCanvas>
-      <TopBar title="Registered Retail Shops" showBack avatarText="RS" />
+      <TopBar title="Outlets" showBack avatarText="RS" />
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        <Button
-          title="+ Register New Shop"
-          fullWidth
-          onPress={() => setModalOpen(true)}
-          style={{ marginBottom: 14 }}
-          leftIcon={<Ionicons name="storefront-outline" size={17} color={Burgundy.creamBtnText} />}
-        />
-
-        {outletShops.length === 0 ? (
+        <Button title="+ Add Outlet" fullWidth onPress={openNew} style={{ marginBottom: 14 }}
+          leftIcon={<Ionicons name="storefront-outline" size={17} color={Burgundy.creamBtnText} />} />
+        {outlets.length === 0 ? (
           <View style={styles.emptyCard}>
             <FrostedBackdrop />
             <Ionicons name="storefront-outline" size={38} color={Burgundy.creamMuted} />
-            <Text style={styles.emptyTitle}>No registered shops yet</Text>
-            <Text style={styles.emptySub}>Register retail stores to associate outlet orders and incoming requests.</Text>
+            <Text style={styles.emptyTitle}>No outlets yet</Text>
+            <Text style={styles.emptySub}>Add an outlet to allocate finished stock to it.</Text>
           </View>
-        ) : (
-          outletShops.map((sh) => (
-            <View key={sh.id} style={styles.card}>
-              <FrostedBackdrop />
-              <View style={styles.cardTop}>
-                <Text style={styles.shopName}>{sh.shopName}</Text>
-                <StatusBadge label={sh.shopType} tone="green" />
-              </View>
-              <Text style={styles.ownerText}>Owner: {sh.ownerName} · {sh.mobile}</Text>
-              <Text style={styles.addressText}>{sh.address}, {sh.city}, {sh.state} - {sh.pinCode}</Text>
+        ) : outlets.map((o) => (
+          <Pressable key={o.id} style={styles.card} onPress={() => openEdit(o)}>
+            <FrostedBackdrop />
+            <View style={styles.cardTop}>
+              <Text style={styles.shopName}>{o.name}</Text>
+              <StatusBadge label={o.status} tone={o.status === 'ACTIVE' ? 'green' : 'grey'} />
             </View>
-          ))
-        )}
+            <Text style={styles.ownerText}>{o.contact_person || 'No contact'}{o.phone ? ` · ${o.phone}` : ''}</Text>
+            <Text style={styles.addressText}>{[o.address, o.city].filter(Boolean).join(', ') || 'No address'}</Text>
+          </Pressable>
+        ))}
 
         <Modal visible={modalOpen} transparent animationType="slide" onRequestClose={() => setModalOpen(false)}>
           <Pressable style={styles.backdrop} onPress={() => setModalOpen(false)}>
             <Pressable style={styles.sheet} onPress={(e) => e.stopPropagation()}>
               <FrostedBackdrop variant="elevated" intensity={38} />
-              <Text style={styles.modalTitle}>Register Retail Shop</Text>
-              <TextInput value={shopName} onChangeText={setShopName} placeholder="Shop Name" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
-              <TextInput value={ownerName} onChangeText={setOwnerName} placeholder="Owner Name" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
-              <TextInput value={mobile} onChangeText={setMobile} placeholder="Mobile Number" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
-              <TextInput value={email} onChangeText={setEmail} placeholder="Email" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
+              <Text style={styles.modalTitle}>{editId ? 'Edit Outlet' : 'Add Outlet'}</Text>
+              <TextInput value={name} onChangeText={setName} placeholder="Outlet name" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
+              <TextInput value={contact} onChangeText={setContact} placeholder="Contact person" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
+              <TextInput value={phone} onChangeText={setPhone} placeholder="Phone" keyboardType="phone-pad" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
               <TextInput value={address} onChangeText={setAddress} placeholder="Address" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
-              <View style={{ flexDirection: 'row', gap: 10 }}>
-                <TextInput value={city} onChangeText={setCity} placeholder="City" placeholderTextColor={Burgundy.creamMuted} style={[styles.input, { flex: 1 }]} />
-                <TextInput value={state} onChangeText={setState} placeholder="State" placeholderTextColor={Burgundy.creamMuted} style={[styles.input, { flex: 1 }]} />
-              </View>
-              <TextInput value={pinCode} onChangeText={setPinCode} placeholder="PIN Code" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
-              <Button title="Save Registered Shop" fullWidth onPress={handleCreate} />
+              <TextInput value={city} onChangeText={setCity} placeholder="City" placeholderTextColor={Burgundy.creamMuted} style={styles.input} />
+              <Button title={busy ? 'Saving…' : 'Save Outlet'} fullWidth disabled={busy} onPress={handleSave} />
             </Pressable>
           </Pressable>
         </Modal>

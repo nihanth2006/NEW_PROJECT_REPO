@@ -123,6 +123,11 @@ export async function syncLanguagePreferenceToUserMetadata(lang: LanguageCode): 
       await supabase.auth.updateUser({
         data: { preferred_language: lang },
       });
+      // Authoritative copy on the customer profile (RLS: own row; DB CHECK limits to supported codes).
+      await supabase
+        .from('customer_profiles')
+        .update({ preferred_language: lang })
+        .eq('id', data.session.user.id);
     }
   } catch {
     // Never interrupt active session or navigation if metadata sync fails

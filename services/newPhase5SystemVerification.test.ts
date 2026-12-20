@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import { ALL_56_PICKLES } from '../data/mock/pickleList';
-import { newRecipeService } from './newRecipeService';
 import {
   buildDemandForecastReport,
 } from './demandForecastingEngine';
@@ -48,38 +47,6 @@ test('Phase 5 Customer Catalog: all 56 pickle varieties have valid IDs, categori
     }
   }
   assert.ok(categories.size >= 4, `Expected multiple pickle categories, got ${categories.size}`);
-});
-
-test('Phase 5 Manufacturer Recipes: all 56 pickle recipes initialized with mandatory ingredients and immutable version history', () => {
-  const allRecipes = newRecipeService.getAllRecipes();
-  assert.equal(allRecipes.length, 56, 'Expected 56 initialized pickle recipes matching the 56 products');
-
-  for (const rec of allRecipes) {
-    assert.equal(rec.hasRecipe, true);
-    assert.ok(rec.versions.length >= 1);
-    const active = rec.versions[0];
-    assert.equal(active.status, 'Approved');
-    assert.ok(active.ingredients.length >= 4, `Recipe ${rec.recipeId} should have detailed ingredients`);
-    assert.ok(active.preservationRequirements.durationDays > 0);
-  }
-
-  // Test version creation preserves prior version in history
-  const sample = allRecipes[0];
-  const initialCount = sample.versions.length;
-  const saved = newRecipeService.saveRecipeVersion(sample.productId, {
-    ...sample.versions[0],
-    versionNumber: '1.1',
-    status: 'Draft',
-    modificationReason: 'Phase 5 automated version history verification',
-  });
-  assert.equal(saved, true);
-  const updated = newRecipeService.getRecipeByProductId(sample.productId);
-  assert.ok(updated);
-  assert.equal(updated.versions.length, initialCount + 1);
-  assert.equal(updated.currentVersion, '1.1');
-  // Restore original state to keep singleton clean
-  updated.versions.shift();
-  updated.currentVersion = updated.versions[0].versionNumber;
 });
 
 test('Phase 5 Demand Forecasting & MRP: validates 0, 1, 2, and 3+ month histories, OLS+WMA, 2-month plan, and 0%/10%/15%/20% safety stock', () => {

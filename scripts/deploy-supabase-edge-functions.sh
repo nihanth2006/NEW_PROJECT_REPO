@@ -1,43 +1,32 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-PROJECT_REF="wdkfukbblmdvkljkbiad"
+PROJECT_REF="evinazsokefuaxxgrmob"
 SUPABASE_URL="https://${PROJECT_REF}.supabase.co"
 
+# Domain functions only (payment/Razorpay functions are deployed separately and only on request: INCLUDE_PAYMENT=true).
 FUNCTIONS=(
-  create-payment-order
-  verify-payment
-  check-payment-status
-  get-b2b-payment-data
-  create-b2b-payment-request
-  get-b2b-checkout-config
-  verify-b2b-payment
-  cancel-b2b-payment-request
-  mark-b2b-payment-failed
   new-admin-verification
   new-stock-availability
   new-notebook-tools
   new-customer-returns
   new-customer-orders
-  new-deliveries
-  new-preservation
-  new-manufacturer-analytics
-  new-business-chat
   new-supplier-hub
   new-procurement
-  new-bi-analytics
+  new-business-chat
 )
+PAYMENT_FUNCTIONS=(create-payment-order verify-payment check-payment-status new-b2b-payments)
 
 echo "================================================================"
-echo "PicklePro — Deploying 20 Supabase Edge Functions (Supabase-Only)"
+echo "PicklePro — Deploying domain Supabase Edge Functions (Supabase-Only)"
 echo "Target Project Ref: ${PROJECT_REF}"
 echo "================================================================"
 
 if command -v supabase >/dev/null 2>&1; then
   SB_CMD=(supabase)
 else
-  echo "Global supabase CLI not found; using npx --yes supabase@latest..."
-  SB_CMD=(npx --yes supabase@latest)
+  echo "Global supabase CLI not found; using npx --yes supabase@2.108.0..."
+  SB_CMD=(npx --yes supabase@2.108.0)
 fi
 
 if [ -z "${SUPABASE_ACCESS_TOKEN:-}" ]; then
@@ -53,6 +42,14 @@ for fn in "${FUNCTIONS[@]}"; do
   echo "--> Deploying ${fn} (with _shared dependencies)..."
   "${SB_CMD[@]}" functions deploy "${fn}" --project-ref "${PROJECT_REF}" --yes
 done
+
+if [ "${INCLUDE_PAYMENT:-false}" = "true" ]; then
+  for fn in "${PAYMENT_FUNCTIONS[@]}"; do
+    "${SB_CMD[@]}" functions deploy "${fn}" --project-ref "${PROJECT_REF}" --yes
+  done
+  # Signature-authenticated webhook: must not require a Supabase JWT (live verify_jwt=false).
+  "${SB_CMD[@]}" functions deploy new-razorpay-webhook --project-ref "${PROJECT_REF}" --no-verify-jwt --yes
+fi
 
 echo ""
 echo "================================================================"

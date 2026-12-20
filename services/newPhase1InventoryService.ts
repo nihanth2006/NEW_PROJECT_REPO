@@ -1,6 +1,5 @@
 import { SupplierOrder, ManufacturerInventoryLot } from '@/types';
-import { buildReceiptIdempotencyKey } from './newProcurementChainRules';
-import { invokeSupabaseEdgeFunction } from './newSupabaseEdgeClient';
+import { supabase } from '@/lib/supabase';
 
 export interface MaterialReceiptInput {
   purchaseOrderId: string;
@@ -24,6 +23,8 @@ export interface MaterialReceiptInput {
 
 export interface ReceivingQueueOrder extends SupplierOrder {
   supplierUserId?: string;
+  poNumber?: string;
+  paymentStatus?: string;
   sourceRequirementId?: string | null;
   hasPurchaseOrder: boolean;
   canConfirmPo: boolean;
@@ -55,70 +56,94 @@ export interface ReceivingQueueOrder extends SupplierOrder {
   }>;
 }
 
-function mapServerOrderToClient(o: any): ReceivingQueueOrder {
+function receivingModeFor(status: string): string {
+  switch (status) {
+    case 'DISPATCHED': return 'READY_FOR_INSPECTION';
+    case 'PARTIALLY_RECEIVED': return 'PARTIALLY_RECEIVED_CONTINUE';
+    case 'RECEIVED':
+    case 'CLOSED': return 'FULLY_RECEIVED';
+    case 'AWAITING_PAYMENT':
+    case 'CONFIRMED': return 'AWAITING_SUPPLIER_DISPATCH';
+    default: return 'BLOCKED';
+  }
+}
+
+const STATUS_LABEL: Record<string, string> = {
+  AWAITING_PAYMENT: 'Awaiting payment / credit',
+  CONFIRMED: 'Confirmed — awaiting dispatch',
+  DISPATCHED: 'Dispatched — ready to receive',
+  PARTIALLY_RECEIVED: 'Partially received',
+  RECEIVED: 'Fully received',
+  CLOSED: 'Closed',
+  CANCELLED: 'Cancelled',
+};
+
+/** Maps a new_purchase_orders row (RLS-scoped to the caller) to the receiving-queue shape. */
+function mapPoRow(o: any): ReceivingQueueOrder {
+  const ordered = Number(o.quantity ?? 0);
+  const received = Number(o.received_quantity ?? 0);
+  const accepted = Number(o.accepted_quantity ?? 0);
+  const status = String(o.status ?? 'CONFIRMED');
+  const mode = receivingModeFor(status);
   return {
     id: String(o.id),
-    ownerId: String(o.manufacturerId ?? ''),
-    fpoId: String(o.supplierUserId ?? o.fpoId ?? ''),
-    supplierUserId: String(o.supplierUserId ?? o.fpoId ?? ''),
-    fpoName: String(o.fpoName ?? 'Verified Supplier'),
-    requestId: o.requestId ? String(o.requestId) : undefined,
-    sourceRequirementId: o.sourceRequirementId ? String(o.sourceRequirementId) : (o.requestId ? String(o.requestId) : null),
+    ownerId: String(o.manufacturer_user_id ?? ''),
+    fpoId: String(o.supplier_user_id ?? ''),
+    supplierUserId: String(o.supplier_user_id ?? ''),
+    fpoName: String(o.supplier_name || ''),
+    poNumber: String(o.po_number ?? ''),
+    paymentStatus: String(o.payment_status ?? ''),
+    requestId: o.requirement_id ? String(o.requirement_id) : o.open_request_id ? String(o.open_request_id) : undefined,
+    sourceRequirementId: o.requirement_id ? String(o.requirement_id) : null,
     ingredientId: undefined,
-    manufacturerName: String(o.manufacturerName ?? 'Manufacturer Partner'),
-    address: String(o.deliveryAddress ?? 'Plant Warehouse'),
-    createdDate: o.createdAt ? String(o.createdAt).slice(0, 10) : new Date().toISOString().slice(0, 10),
-    deliveryBy: String(o.expectedDeliveryDate ?? ''),
-    ingredientName: String(o.ingredientName ?? ''),
-    grade: String(o.qualityGrade ?? 'Grade A'),
-    lotId: String(o.lotId ?? ''),
-    quantityKg: Number(o.quantityOrdered ?? 0),
+    manufacturerName: String(o.manufacturer_name || ''),
+    address: String(o.delivery_location || ''),
+    createdDate: o.created_at ? String(o.created_at).slice(0, 10) : '',
+    deliveryBy: o.expected_delivery_date ? String(o.expected_delivery_date) : '',
+    ingredientName: String(o.material_name ?? ''),
+    grade: String(o.quality_grade ?? ''),
+    lotId: '',
+    quantityKg: ordered,
     unit: (o.unit || 'kg') as any,
-    pricePerKg: Number(o.agreedPricePerUnit ?? 0),
+    pricePerKg: Number(o.price_per_unit ?? 0),
     deliveryCharge: 0,
-    totalValue: Number(o.totalValue ?? 0),
-    paymentTerms: String(o.paymentTerms ?? 'Net 30'),
-    status: String(o.status ?? 'CONFIRMED') as any,
+    totalValue: Number(o.total_amount ?? 0),
+    paymentTerms: o.payment_terms === 'CREDIT' && o.credit_days ? `Credit ${o.credit_days} days` : String(o.payment_terms ?? ''),
+    status: status as any,
     image: '',
-    receivedQuantity: Number(o.quantityReceived ?? 0),
-    acceptedQuantity: Number(o.quantityAccepted ?? 0),
-    rejectedQuantity: Number(o.quantityRejected ?? 0),
-    remainingPendingQuantity: Number(
-      o.remainingPendingQuantity ?? Math.max(0, Number(o.quantityOrdered ?? 0) - Number(o.quantityReceived ?? 0))
-    ),
-    materialReceivingStatus: String(o.receivingStatusLabel ?? 'Awaiting Inspection') as any,
-    storageLocation: String(o.storageLocation ?? 'Main Raw Material Store'),
-    hasPurchaseOrder: o.hasPurchaseOrder !== false,
-    canConfirmPo: Boolean(o.canConfirmPo),
-    canConfirmArrival: Boolean(o.canConfirmArrival),
-    canInspectAndReceive: Boolean(o.canInspectAndReceive),
-    receivingMode: String(o.receivingMode ?? 'AWAITING_SUPPLIER_DISPATCH'),
-    receivingStatusLabel: String(o.receivingStatusLabel ?? o.status ?? 'CONFIRMED'),
-    dispatchVehicleRef: o.dispatchVehicleRef ?? null,
-    dispatchNotes: o.dispatchNotes ?? null,
-    dispatchedAt: o.dispatchedAt ?? null,
-    deliveredAt: o.deliveredAt ?? null,
-    receipts: Array.isArray(o.receipts) ? o.receipts : [],
+    receivedQuantity: received,
+    acceptedQuantity: accepted,
+    rejectedQuantity: Number(o.rejected_quantity ?? 0),
+    remainingPendingQuantity: Math.max(0, ordered - accepted),
+    materialReceivingStatus: (STATUS_LABEL[status] ?? status) as any,
+    storageLocation: '',
+    hasPurchaseOrder: true,
+    canConfirmPo: false,
+    canConfirmArrival: false,
+    canInspectAndReceive: status === 'DISPATCHED' || status === 'PARTIALLY_RECEIVED',
+    receivingMode: mode,
+    receivingStatusLabel: STATUS_LABEL[status] ?? status,
+    dispatchVehicleRef: o.dispatch_reference ?? null,
+    dispatchNotes: null,
+    dispatchedAt: o.dispatched_at ?? null,
+    deliveredAt: null,
+    receipts: [],
   };
 }
 
+/** Procurement + raw stock via Supabase tables/RPCs only (new_purchase_orders, new_receive_material, new_raw_material_*). */
 export const newPhase1InventoryService = {
-  async getPurchaseOrders(role: 'manufacturer' | 'supplier' = 'manufacturer'): Promise<ReceivingQueueOrder[]> {
-    const res = await invokeSupabaseEdgeFunction<{ ok: boolean; orders?: any[] }>(
-      'new-procurement',
-      { action: 'list_purchase_orders', role }
-    );
-    if (!res.ok || !Array.isArray(res.data?.orders)) return [];
-    return res.data.orders.map(mapServerOrderToClient);
+  async getPurchaseOrders(_role: 'manufacturer' | 'supplier' = 'manufacturer'): Promise<ReceivingQueueOrder[]> {
+    if (!supabase) return [];
+    const { data, error } = await supabase.from('new_purchase_orders').select('*').order('created_at', { ascending: false });
+    if (error || !data) return [];
+    return data.map(mapPoRow);
   },
 
+  /** POs that are, or will soon be, physically received (confirmed onward). */
   async getReceivingQueue(): Promise<ReceivingQueueOrder[]> {
-    const res = await invokeSupabaseEdgeFunction<{ ok: boolean; items?: any[] }>(
-      'new-procurement',
-      { action: 'receiving_queue' }
-    );
-    if (!res.ok || !Array.isArray(res.data?.items)) return [];
-    return res.data.items.map(mapServerOrderToClient);
+    const all = await this.getPurchaseOrders('manufacturer');
+    return all.filter((o) => ['CONFIRMED', 'DISPATCHED', 'PARTIALLY_RECEIVED', 'RECEIVED'].includes(String(o.status)));
   },
 
   async updatePurchaseOrderStatus(
@@ -126,25 +151,18 @@ export const newPhase1InventoryService = {
     status: string,
     meta?: { vehicleRef?: string; notes?: string }
   ): Promise<{ ok: boolean; error?: string; purchaseOrder?: ReceivingQueueOrder }> {
-    const res = await invokeSupabaseEdgeFunction<{ ok: boolean; purchaseOrder?: any }>(
-      'new-procurement',
-      {
-        action: 'update_po_status',
-        poId,
-        status,
-        vehicleRef: meta?.vehicleRef,
-        notes: meta?.notes,
-      }
-    );
-    if (!res.ok) {
-      return { ok: false, error: res.error || 'Failed to update status.' };
+    if (!supabase) return { ok: false, error: 'Backend is not configured.' };
+    if (status === 'DELIVERED' || status === 'RECEIVED') {
+      return { ok: false, error: 'Delivery is recorded through the inspection form. Only the accepted quantity enters stock, and a PO is never auto-marked received.' };
     }
-    return {
-      ok: true,
-      purchaseOrder: res.data?.purchaseOrder
-        ? mapServerOrderToClient(res.data.purchaseOrder)
-        : undefined,
-    };
+    const { data, error } = await supabase.rpc('new_po_update_status', {
+      p_purchase_order_id: poId,
+      p_status: status,
+      p_note: meta?.notes ?? '',
+      p_dispatch_reference: meta?.vehicleRef ?? null,
+    });
+    if (error) return { ok: false, error: error.message };
+    return { ok: true, purchaseOrder: data ? mapPoRow(data) : undefined };
   },
 
   async receiveMaterial(
@@ -158,78 +176,72 @@ export const newPhase1InventoryService = {
     lotCode?: string | null;
     purchaseOrder?: ReceivingQueueOrder;
   }> {
-    const idempotencyKey =
-      input.idempotencyKey ||
-      buildReceiptIdempotencyKey({
-        purchaseOrderId: input.purchaseOrderId,
-        alreadyReceivedQuantity: 0,
-        deliveredNowQuantity: input.receivedQuantity,
-        acceptedNowQuantity: input.acceptedQuantity,
-        rejectedNowQuantity: input.rejectedQuantity,
-        submissionNonce: input.supplierLotNumber || 'manual',
-      });
-
-    const res = await invokeSupabaseEdgeFunction<{
-      ok: boolean;
-      idempotentReplay?: boolean;
-      addedInventoryQty?: number;
-      remainingPendingQty?: number;
-      lotCode?: string | null;
-      purchaseOrder?: any;
-    }>('new-procurement', {
-      action: 'receive_material',
-      poId: input.purchaseOrderId,
-      receivedQuantity: input.receivedQuantity,
-      acceptedQuantity: input.acceptedQuantity,
-      rejectedQuantity: input.rejectedQuantity,
-      rejectionReason: input.rejectionReason || '',
-      inspectionNotes: input.inspectionNotes || '',
-      inspectorName: input.receivedBy || 'Quality Inspector',
-      storageLocation: input.storageLocation || 'Main Raw Material Store',
-      idempotencyKey,
+    if (!supabase) return { ok: false, error: 'Backend is not configured.' };
+    const { data, error } = await supabase.rpc('new_receive_material', {
+      p_purchase_order_id: input.purchaseOrderId,
+      p_accepted_quantity: input.acceptedQuantity,
+      p_rejected_quantity: input.rejectedQuantity,
+      p_rejection_reason: input.rejectionReason || null,
+      p_quality_grade: '',
+      p_supplier_batch_ref: input.supplierLotNumber || null,
+      // Expiry is only stored when the supplier/inspector actually provides one; it is never invented.
+      p_expiry_date: input.expiryDate || null,
+      p_storage_location: input.storageLocation || '',
+      p_delivery_note: input.inspectionNotes || '',
+      p_photo_paths: [],
     });
-
-    if (!res.ok || !res.data) {
-      return { ok: false, error: res.error || 'Failed to record material receipt.' };
-    }
-
+    if (error) return { ok: false, error: error.message };
+    const { data: po } = await supabase.from('new_purchase_orders').select('*').eq('id', input.purchaseOrderId).maybeSingle();
+    const mapped = po ? mapPoRow(po) : undefined;
     return {
       ok: true,
-      idempotentReplay: Boolean(res.data.idempotentReplay),
-      addedInventoryQty: Number(res.data.addedInventoryQty ?? 0),
-      remainingPendingQty: Number(res.data.remainingPendingQty ?? 0),
-      lotCode: res.data.lotCode ?? null,
-      purchaseOrder: res.data.purchaseOrder
-        ? mapServerOrderToClient(res.data.purchaseOrder)
-        : undefined,
+      addedInventoryQty: Number(data?.acceptedQuantity ?? input.acceptedQuantity),
+      remainingPendingQty: mapped?.remainingPendingQuantity ?? 0,
+      lotCode: data?.lotCode ?? null,
+      purchaseOrder: mapped,
     };
   },
 
   async getManufacturerInventory(): Promise<{ lots: ManufacturerInventoryLot[]; ledger: any[] }> {
-    const res = await invokeSupabaseEdgeFunction<{
-      ok: boolean;
-      lots?: any[];
-      ledger?: any[];
-    }>('new-procurement', { action: 'list_inventory' });
-
-    if (!res.ok || !res.data) return { lots: [], ledger: [] };
-    const lots: ManufacturerInventoryLot[] = (res.data.lots ?? []).map((r: any) => ({
+    if (!supabase) return { lots: [], ledger: [] };
+    const [lotRes, ledRes] = await Promise.all([
+      supabase.from('new_raw_material_lots').select('*').order('received_at', { ascending: true }),
+      supabase.from('new_raw_material_ledger').select('*').order('created_at', { ascending: false }).limit(200),
+    ]);
+    const lots: ManufacturerInventoryLot[] = (lotRes.data ?? []).map((r: any) => ({
       id: String(r.id),
       materialName: String(r.material_name ?? ''),
-      supplierName: String(r.supplier_name ?? 'Verified Supplier'),
-      lotId: String(r.lot_id ?? ''),
-      availableQty: Number(r.available_qty ?? 0),
-      reservedQty: Number(r.reserved_qty ?? 0),
+      supplierName: String(r.supplier_name || 'Verified Supplier'),
+      lotId: String(r.lot_code ?? ''),
+      availableQty: Number(r.on_hand_quantity ?? 0) - Number(r.reserved_quantity ?? 0),
+      reservedQty: Number(r.reserved_quantity ?? 0),
       unit: (r.unit || 'kg') as any,
-      purchaseDate: r.purchase_date ? String(r.purchase_date).slice(0, 10) : '',
-      dispatchDate: r.dispatch_date ? String(r.dispatch_date).slice(0, 10) : undefined,
-      receivedDate: r.received_date ? String(r.received_date).slice(0, 10) : '',
-      inspectionDate: r.inspection_date ? String(r.inspection_date).slice(0, 10) : '',
-      acceptanceDate: r.acceptance_date ? String(r.acceptance_date).slice(0, 10) : undefined,
+      purchaseDate: '',
+      dispatchDate: undefined,
+      receivedDate: r.received_at ? String(r.received_at).slice(0, 10) : '',
+      inspectionDate: r.received_at ? String(r.received_at).slice(0, 10) : '',
+      acceptanceDate: r.received_at ? String(r.received_at).slice(0, 10) : undefined,
       expiryDate: r.expiry_date ? String(r.expiry_date).slice(0, 10) : undefined,
-      qualityStatus: r.quality_status ?? 'Accepted',
-      storageLocation: r.storage_location ?? 'Main Raw Material Store',
+      qualityStatus: r.status === 'QUARANTINE' ? 'Rejected' : 'Accepted',
+      storageLocation: r.storage_location ?? '',
     }));
-    return { lots, ledger: res.data.ledger ?? [] };
+    const delta = (type: string, q: number) =>
+      type === 'RECEIVED' || type === 'ADJUSTED' ? q : type === 'WASTED' || type === 'RETURNED' || type === 'CONSUMED' ? -q : 0;
+    const ledger = (ledRes.data ?? []).map((r: any) => {
+      const q = Number(r.quantity ?? 0);
+      const after = Number(r.on_hand_after ?? 0);
+      return {
+        id: String(r.id),
+        ingredient_name: r.material_key,
+        transaction_type: r.entry_type,
+        quantity: Math.abs(q),
+        unit: 'kg',
+        reference_id: r.ref_id ?? null,
+        previous_balance: after - delta(String(r.entry_type), q),
+        new_balance: after,
+        created_at: r.created_at,
+      };
+    });
+    return { lots, ledger };
   },
 };

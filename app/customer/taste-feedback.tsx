@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import {
   ScrollView,
   StyleSheet,
@@ -22,6 +22,11 @@ import { Button } from '@/components/common/Button';
 import { StatusBadge } from '@/components/common/StatusBadge';
 import { FilterChips } from '@/components/common/FilterChips';
 import { useAppStore } from '@/store/useAppStore';
+import {
+  fetchMyTasteFeedback,
+  isTasteFeedbackBackendEnabled,
+  submitTasteFeedbackApi,
+} from '@/services/newTasteFeedbackService';
 import {
   SpiceFeedbackOption,
   SournessFeedbackOption,
@@ -62,17 +67,16 @@ export default function CustomerTasteFeedbackScreen() {
   const [selectedHistoryItem, setSelectedHistoryItem] = useState<TasteFeedbackSubmission | null>(null);
 
   // Delivered/eligible orders
-  const eligibleOrders = useMemo(() => {
-    const list = customerOrders.filter(
-      (o) => o.status === 'DELIVERED' || o.status === 'CONFIRMED' || o.status === 'DISPATCHED'
-    );
-    return list.length > 0 ? list : customerOrders;
-  }, [customerOrders]);
+  // Only delivered orders are eligible (the backend enforces this too: owned order + delivered allocation).
+  const eligibleOrders = useMemo(
+    () => customerOrders.filter((o) => String(o.status).toUpperCase() === 'DELIVERED'),
+    [customerOrders]
+  );
 
   const initialOrderId =
     params.orderId && eligibleOrders.some((o) => o.id === params.orderId)
       ? params.orderId
-      : eligibleOrders[0]?.id ?? 'ORD-2026-891';
+      : eligibleOrders[0]?.id ?? '';
 
   const [selectedOrderId, setSelectedOrderId] = useState<string>(initialOrderId);
 
@@ -83,7 +87,7 @@ export default function CustomerTasteFeedbackScreen() {
 
   const productOptions = useMemo(() => {
     if (!currentOrder || !currentOrder.items || currentOrder.items.length === 0) {
-      return [{ productId: 'fg-avakaya-500', name: 'Andhra Avakaya Mango Pickle', size: '500 g' }];
+      return [] as { productId: string; name: string; size: string }[];
     }
     return currentOrder.items.map((i) => ({
       productId: i.productId,
@@ -93,8 +97,36 @@ export default function CustomerTasteFeedbackScreen() {
   }, [currentOrder]);
 
   const [selectedProduct, setSelectedProduct] = useState(
-    productOptions[0] ?? { productId: 'fg-avakaya-500', name: 'Andhra Avakaya Mango Pickle', size: '500 g' }
+    productOptions[0] ?? { productId: '', name: '', size: '' }
   );
+
+  // Keep the selected product in step with the selected order.
+  useEffect(() => {
+    if (!productOptions.some((p) => p.productId === selectedProduct.productId && p.size === selectedProduct.size)) {
+      setSelectedProduct(productOptions[0] ?? { productId: '', name: '', size: '' });
+    }
+  }, [productOptions, selectedProduct]);
+
+  // Load the customer's own submissions from Supabase (RLS: own rows only).
+  useEffect(() => {
+    if (!isTasteFeedbackBackendEnabled()) return;
+    let active = true;
+    fetchMyTasteFeedback()
+      .then((rows) => {
+        if (!active) return;
+        const uid = customerUser?.id;
+        useAppStore.setState((prev) => ({
+          tasteFeedbacks: [
+            ...rows.map((r) => ({ ...r, customerName: customerUser?.fullName ?? '' })),
+            ...prev.tasteFeedbacks.filter((f) => f.customerId !== uid && !rows.some((r) => r.id === f.id)),
+          ],
+        }));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [customerUser?.id, customerUser?.fullName]);
 
   // Taste Questionnaire State
   const [spice, setSpice] = useState<SpiceFeedbackOption>('Just right');
@@ -127,8 +159,36 @@ export default function CustomerTasteFeedbackScreen() {
     setStep('review');
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (!selectedOrderId || !selectedProduct.productId) {
+      showToast('Taste feedback opens once one of your orders has been delivered.');
+      setStep('form');
+      return;
+    }
     setSubmitting(true);
+    let serverResult: Awaited<ReturnType<typeof submitTasteFeedbackApi>> | null = null;
+    if (isTasteFeedbackBackendEnabled()) {
+      try {
+        serverResult = await submitTasteFeedbackApi({
+          orderId: selectedOrderId,
+          productId: selectedProduct.productId,
+          spiceFeedback: spice,
+          sournessFeedback: sourness,
+          saltinessFeedback: saltiness,
+          oilFeedback: oil,
+          sweetnessFeedback: sweetness,
+          additionalIssues,
+          overallRating: rating,
+          wouldBuyAgain,
+          writtenComment: comment,
+        });
+      } catch (err: any) {
+        setSubmitting(false);
+        setStep('form');
+        showToast(err?.message || 'Unable to submit taste feedback.');
+        return;
+      }
+    }
     setTimeout(() => {
       const record = submitTasteFeedback({
         customerId: customerUser?.id ?? 'cust-1',
@@ -136,7 +196,7 @@ export default function CustomerTasteFeedbackScreen() {
         orderId: selectedOrderId,
         productId: selectedProduct.productId,
         productName: `${selectedProduct.name} (${selectedProduct.size})`,
-        batchRef: 'BAT-AVA-260610-02',
+        batchRef: undefined,
         spiceFeedback: spice,
         sournessFeedback: sourness,
         saltinessFeedback: saltiness,
@@ -148,8 +208,16 @@ export default function CustomerTasteFeedbackScreen() {
         writtenComment: comment,
         photoUrl,
       });
+      const saved = serverResult
+        ? { ...record, id: serverResult.id, categories: serverResult.categories.length ? serverResult.categories : record.categories }
+        : record;
+      if (serverResult) {
+        useAppStore.setState((prev) => ({
+          tasteFeedbacks: prev.tasteFeedbacks.map((f) => (f.id === record.id ? saved : f)),
+        }));
+      }
       setSubmitting(false);
-      setSubmittedRecord(record);
+      setSubmittedRecord(saved);
       setStep('success');
     }, 600);
   };
@@ -369,6 +437,11 @@ export default function CustomerTasteFeedbackScreen() {
               <Text style={styles.cardSub}>
                 Feedback can only be submitted for your verified delivered orders.
               </Text>
+              {eligibleOrders.length === 0 && (
+                <Text style={styles.cardSub}>
+                  No delivered orders yet. Taste feedback opens once an order has been delivered.
+                </Text>
+              )}
 
               <Text style={styles.label}>Select Delivered Order *</Text>
               <FilterChips

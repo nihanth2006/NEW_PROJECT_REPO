@@ -117,6 +117,12 @@ export default function CustomerProfileScreen() {
       route: '/customer/orders',
     },
     {
+      icon: 'stats-chart-outline',
+      title: 'My insights',
+      sub: 'Order totals, favourite pickles and delivery history',
+      route: '/customer/newCustomerAnalytics',
+    },
+    {
       icon: 'location-outline',
       title: t('customer.profile.menu.addressesTitle', 'Addresses'),
       sub: selectedAddress,

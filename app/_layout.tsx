@@ -137,7 +137,7 @@ export default function RootLayout() {
       ({ table, notification }) => {
         const store = useAppStore.getState();
         store.loadMarketplaceData().catch(() => {});
-        if (table === 'purchase_orders') {
+        if (table === 'new_purchase_orders') {
           store.hydrateB2BFromSupabase().catch(() => {});
         }
         if (notification && !notification.isRead) {
